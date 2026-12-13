@@ -9,15 +9,21 @@ case "$SERVICE" in web|api) ;; *) echo "unknown service: $SERVICE" >&2; exit 1 ;
 
 cd /opt/shukayu
 
+# Образи публічні (репозиторії публічні) — логін потрібен лише якщо їх зроблять приватними
+LOGGED_IN=""
 if [ -n "${GHCR_TOKEN:-}" ]; then
-  echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GHCR_USER:-github}" --password-stdin
+  if echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GHCR_USER:-github}" --password-stdin >/dev/null 2>&1; then
+    LOGGED_IN=1
+  else
+    echo "warning: ghcr login failed, pulling anonymously" >&2
+  fi
 fi
 
 docker compose pull "$SERVICE"
 docker compose up -d --no-deps "$SERVICE"
 
-if [ -n "${GHCR_TOKEN:-}" ]; then
-  docker logout ghcr.io >/dev/null
+if [ -n "$LOGGED_IN" ]; then
+  docker logout ghcr.io >/dev/null 2>&1 || true
 fi
 
 # старі образи займають диск, якого на сервері мало
