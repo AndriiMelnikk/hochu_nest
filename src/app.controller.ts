@@ -9,4 +9,15 @@ export class AppController {
   getHello(): string {
     return this.appService.getHello();
   }
+
+  /** Яка версія бекенду зараз працює (задається під час збірки Docker-образу) */
+  @Get('version')
+  getVersion() {
+    return {
+      service: 'api',
+      version: process.env.APP_VERSION || 'dev',
+      commit: process.env.APP_COMMIT || null,
+      builtAt: process.env.APP_BUILT_AT || null,
+    };
+  }
 }

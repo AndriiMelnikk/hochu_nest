@@ -39,7 +39,8 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = process.env.PORT || 8080;
-  await app.listen(port);
+  // HOST: на VPS слухаємо лише 127.0.0.1 (назовні віддає nginx)
+  await app.listen(port, process.env.HOST || '0.0.0.0');
 
   Logger.log(`
 ╔═══════════════════════════════════════════════════╗

@@ -1,0 +1,41 @@
+# Шукаю на agropan-vps (тестовий запуск поруч із магазином).
+# Лежить на сервері в /opt/shukayu/docker-compose.yml.
+#
+# Пріоритет — магазин Agropan West, тому:
+#  - жорсткі ліміти RAM без swap (memswap_limit = mem_limit): при нестачі пам'яті
+#    падає контейнер, а не гальмує весь сервер;
+#  - oom_score_adj: 1000 — OOM-killer першим вбиває Шукаю, а не MariaDB/PHP;
+#  - половина ядра CPU на обидва сервіси;
+#  - network_mode: host + слухаємо лише 127.0.0.1: Docker не чіпає iptables
+#    (у daemon.json "iptables": false), фаєрвол Hestia лишається як є.
+
+x-common: &common
+  restart: unless-stopped
+  network_mode: host
+  oom_score_adj: 1000
+  pids_limit: 200
+  cpus: 0.5
+  mem_limit: 320m
+  memswap_limit: 320m
+
+services:
+  api:
+    <<: *common
+    image: ghcr.io/andriimelnikk/shukayu-api:latest
+    container_name: shukayu-api
+    env_file: ./api.env
+    environment:
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: 3101
+      NODE_OPTIONS: --max-old-space-size=220
+
+  web:
+    <<: *common
+    image: ghcr.io/andriimelnikk/shukayu-web:latest
+    container_name: shukayu-web
+    env_file: ./web.env
+    environment:
+      HOSTNAME: 127.0.0.1
+      PORT: 3100
+      NODE_OPTIONS: --max-old-space-size=220
