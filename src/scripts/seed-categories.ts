@@ -3,9 +3,8 @@ import { Category, CategorySchema } from '../database/schemas/category.schema';
 import { categoriesMock } from './c';
 
 async function seedCategories() {
-  const uri =
-    process.env.MONGODB_URI ||
-    'mongodb+srv://amelnik464_db_user:ATy5zwCAF7p2oAxh@cluster0.frq9fb5.mongodb.net/?appName=Cluster0';
+  const uri = process.env.MONGODB_URI;
+  if (!uri) throw new Error('MONGODB_URI is required');
 
   console.log('Connecting to MongoDB...');
   await mongoose.connect(uri);

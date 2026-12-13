@@ -28,15 +28,19 @@ async function bootstrap() {
   // Global exception filter
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // Swagger documentation
-  const config = new DocumentBuilder()
-    .setTitle('shukayu API')
-    .setDescription('API documentation for shukayu marketplace')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  // Swagger documentation (у production вимкнено — вмикається SWAGGER_ENABLED=true)
+  const swaggerEnabled =
+    process.env.NODE_ENV !== 'production' || process.env.SWAGGER_ENABLED === 'true';
+  if (swaggerEnabled) {
+    const config = new DocumentBuilder()
+      .setTitle('shukayu API')
+      .setDescription('API documentation for shukayu marketplace')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   const port = process.env.PORT || 8080;
   // HOST: на VPS слухаємо лише 127.0.0.1 (назовні віддає nginx)
@@ -52,7 +56,7 @@ async function bootstrap() {
 ║                                                   ║
 ╚═══════════════════════════════════════════════════╝
   `);
-  Logger.log(`Swagger documentation: http://localhost:${port}/api/docs`);
+  if (swaggerEnabled) Logger.log(`Swagger documentation: http://localhost:${port}/api/docs`);
   Logger.log(`CORS allowed origins: ${getAllowedOrigins().join(', ')}`);
 }
 

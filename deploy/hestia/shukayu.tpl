@@ -18,6 +18,31 @@ server {
 		return 404;
 	}
 
+	# Вхід в адмінку: не більше 5 спроб на хвилину з однієї IP (+5 запасу)
+	location = /api/admin-session {
+		limit_req          zone=shukayu_login burst=5 nodelay;
+		limit_req_status   429;
+		proxy_pass         http://127.0.0.1:3100;
+		proxy_http_version 1.1;
+		proxy_set_header   Connection "";
+		proxy_set_header   Host $host;
+		proxy_set_header   X-Real-IP $remote_addr;
+		proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header   X-Forwarded-Proto $scheme;
+	}
+
+	location = /backend/api/admin/auth/login {
+		limit_req          zone=shukayu_login burst=5 nodelay;
+		limit_req_status   429;
+		proxy_pass         http://127.0.0.1:3101/api/admin/auth/login;
+		proxy_http_version 1.1;
+		proxy_set_header   Connection "";
+		proxy_set_header   Host $host;
+		proxy_set_header   X-Real-IP $remote_addr;
+		proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header   X-Forwarded-Proto $scheme;
+	}
+
 	# Бекенд (Nest) на тому ж домені: /backend/api/... -> 127.0.0.1:3101/api/...
 	location /backend/ {
 		proxy_pass         http://127.0.0.1:3101/;
