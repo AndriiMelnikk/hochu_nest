@@ -26,6 +26,7 @@ export interface AdminIdentity {
   login: string;
   name: string;
   role: AdminRole;
+  roleName: string;
   permissions: readonly AdminPermission[];
 }
 
@@ -61,6 +62,7 @@ export class AdminAuthService {
       login: user.login,
       name: user.name,
       role: user.role,
+      roleName: (await this.roles.nameFor?.(user.role)) ?? user.role,
       permissions: await this.roles.permissionsFor(user.role),
     };
   }

@@ -23,12 +23,17 @@ const CACHE_TTL_MS = 60 * 1000;
 
 export interface RolePermissionsResolver {
   permissionsFor(role: string): Promise<readonly AdminPermission[]>;
+  nameFor?(role: string): Promise<string>;
 }
 
 @Injectable()
 export class AdminRolesService implements OnApplicationBootstrap, RolePermissionsResolver {
   private readonly logger = new Logger(AdminRolesService.name);
-  private cache: { at: number; map: Map<string, readonly AdminPermission[]> } | null = null;
+  private cache: {
+    at: number;
+    map: Map<string, readonly AdminPermission[]>;
+    names: Map<string, string>;
+  } | null = null;
 
   constructor(
     @InjectModel(AdminRoleEntity.name) private readonly roles: Model<AdminRoleDocument>,
@@ -64,15 +69,24 @@ export class AdminRolesService implements OnApplicationBootstrap, RolePermission
     }
   }
 
-  private async getMap(): Promise<Map<string, readonly AdminPermission[]>> {
-    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache.map;
+  private async load() {
+    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache;
     const docs = await this.roles.find().lean().exec();
     const map = new Map<string, readonly AdminPermission[]>(
       docs.map((d) => [d.key, d.key === SYSTEM_ADMIN_ROLE ? ADMIN_PERMISSIONS : d.permissions]),
     );
     if (!map.has(SYSTEM_ADMIN_ROLE)) map.set(SYSTEM_ADMIN_ROLE, ADMIN_PERMISSIONS);
-    this.cache = { at: Date.now(), map };
-    return map;
+    const names = new Map(docs.map((d) => [d.key, d.name]));
+    this.cache = { at: Date.now(), map, names };
+    return this.cache;
+  }
+
+  private async getMap(): Promise<Map<string, readonly AdminPermission[]>> {
+    return (await this.load()).map;
+  }
+
+  async nameFor(role: string): Promise<string> {
+    return (await this.load()).names.get(role) ?? role;
   }
 
   async permissionsFor(role: string): Promise<readonly AdminPermission[]> {
