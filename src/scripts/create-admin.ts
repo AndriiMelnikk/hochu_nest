@@ -1,20 +1,18 @@
 /**
  * Створення співробітника адмінки з консолі.
- *   MONGODB_URI=... npm run admin:create -- <login> <password> [admin|moderator|editor|analyst]
+ *   MONGODB_URI=... npm run admin:create -- <login> <password> [role-key, за замовчуванням admin]
  */
 import mongoose from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { AdminUser, AdminUserSchema } from '../database/schemas/admin-user.schema';
-import { ADMIN_ROLES, AdminRole } from '../modules/admin/admin-permissions';
+import { ROLE_KEY_PATTERN } from '../modules/admin/admin-permissions';
 
 async function main() {
   const [login, password, role = 'admin'] = process.argv.slice(2);
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error('MONGODB_URI is required');
   if (!login || !password) throw new Error('Usage: admin:create <login> <password> [role]');
-  if (!ADMIN_ROLES.includes(role as AdminRole)) {
-    throw new Error(`Role must be one of: ${ADMIN_ROLES.join(', ')}`);
-  }
+  if (!ROLE_KEY_PATTERN.test(role)) throw new Error('Invalid role key');
   if (password.length < 8) throw new Error('Password must be at least 8 characters');
 
   await mongoose.connect(uri);

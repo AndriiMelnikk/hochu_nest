@@ -39,7 +39,10 @@ function build(users: U[]) {
       return Promise.resolve(u);
     }),
   };
-  return new AdminStaffService(model as never);
+  const roles = {
+    exists: (r: string) => Promise.resolve(['admin', 'moderator', 'editor', 'analyst'].includes(r)),
+  };
+  return new AdminStaffService(model as never, roles);
 }
 const user = (id: string, role = 'admin', isActive = true): U => ({
   _id: { toString: () => id },
@@ -67,6 +70,14 @@ describe('AdminStaffService', () => {
     await expect(
       svc.create({ login: 'mod1', password: 'password-2', role: 'editor' }, 'admin'),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('rejects a role that does not exist', async () => {
+    const svc = build([user('a1'), user('a2')]);
+    await expect(
+      svc.create({ login: 'x1', password: 'password-1', role: 'ghost' }, 'admin'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(svc.update('a2', { role: 'ghost' }, 'a1')).rejects.toThrow(BadRequestException);
   });
 
   it('forbids demoting or deactivating yourself', async () => {

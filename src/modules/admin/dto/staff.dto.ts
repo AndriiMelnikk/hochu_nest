@@ -1,13 +1,5 @@
-import {
-  IsBoolean,
-  IsIn,
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
-import { ADMIN_ROLES, type AdminRole } from '../admin-permissions';
+import { IsBoolean, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { ROLE_KEY_PATTERN, type AdminRole } from '../admin-permissions';
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
@@ -29,7 +21,8 @@ export class CreateStaffDto {
   @MaxLength(PASSWORD_MAX)
   password: string;
 
-  @IsIn(ADMIN_ROLES)
+  @IsString()
+  @Matches(ROLE_KEY_PATTERN)
   role: AdminRole;
 }
 
@@ -40,7 +33,8 @@ export class UpdateStaffDto {
   name?: string;
 
   @IsOptional()
-  @IsIn(ADMIN_ROLES)
+  @IsString()
+  @Matches(ROLE_KEY_PATTERN)
   role?: AdminRole;
 
   @IsOptional()

@@ -13,6 +13,12 @@ import * as bcrypt from 'bcrypt';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminGuard } from './guards/admin.guard';
 import { AnyStaff, RequirePermission } from './decorators/require-permission.decorator';
+import { DEFAULT_ROLES } from './admin-permissions';
+
+const rolesResolver = {
+  permissionsFor: (role: string) =>
+    Promise.resolve(DEFAULT_ROLES.find((r) => r.key === role)?.permissions ?? []),
+};
 
 interface FakeUser {
   _id: { toString(): string };
@@ -69,7 +75,7 @@ const mkUser = (over: Partial<FakeUser> = {}): FakeUser => ({
 
 function build(users: FakeUser[], settings = SETTINGS) {
   const config = { get: (k: string) => settings[k] } as unknown as ConfigService;
-  return new AdminAuthService(config, new JwtService({}), fakeModel(users) as never);
+  return new AdminAuthService(config, new JwtService({}), fakeModel(users) as never, rolesResolver);
 }
 
 describe('AdminAuthService', () => {
@@ -148,6 +154,8 @@ describe('AdminGuard', () => {
   class Handlers {
     @RequirePermission('moderation.requests') moderate() {}
     @RequirePermission('staff.manage') staff() {}
+    @RequirePermission(['roles.manage', 'staff.manage']) roles() {}
+    @RequirePermission(['analytics.view', 'users.block']) either() {}
     @AnyStaff() me() {}
     unannotated() {}
   }
@@ -192,6 +200,14 @@ describe('AdminGuard', () => {
     await expect(
       analyst.guard.canActivate(ctx('moderate', `Bearer ${analyst.token}`).context),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('allows when the role has any of several permissions', async () => {
+    const { guard, token } = await setup('moderator');
+    await expect(guard.canActivate(ctx('either', `Bearer ${token}`).context)).resolves.toBe(true);
+    await expect(guard.canActivate(ctx('roles', `Bearer ${token}`).context)).rejects.toThrow(
+      ForbiddenException,
+    );
   });
 
   it('denies by default on handlers without a permission annotation, allows AnyStaff', async () => {

@@ -11,6 +11,9 @@ import { AdminStaffController } from './admin-staff.controller';
 import { AdminStaffService } from './admin-staff.service';
 import { AdminBootstrapService } from './admin-bootstrap.service';
 import { AdminUser, AdminUserSchema } from '../../database/schemas/admin-user.schema';
+import { AdminRoleEntity, AdminRoleSchema } from '../../database/schemas/admin-role.schema';
+import { AdminRolesService } from './admin-roles.service';
+import { AdminRolesController } from './admin-roles.controller';
 import { AdminGuard } from './guards/admin.guard';
 import { AdminService } from './admin.service';
 import { AdminTrafficService } from './admin-traffic.service';
@@ -29,6 +32,7 @@ import { RequestsModule } from '../requests/requests.module';
     JwtModule.register({}),
     MongooseModule.forFeature([
       { name: AdminUser.name, schema: AdminUserSchema },
+      { name: AdminRoleEntity.name, schema: AdminRoleSchema },
       { name: Account.name, schema: AccountSchema },
       { name: Profile.name, schema: ProfileSchema },
       { name: Request.name, schema: RequestSchema },
@@ -38,7 +42,7 @@ import { RequestsModule } from '../requests/requests.module';
     NotificationsModule,
     RequestsModule,
   ],
-  controllers: [AdminController, AdminAuthController, AdminStaffController],
+  controllers: [AdminController, AdminAuthController, AdminStaffController, AdminRolesController],
   providers: [
     AdminService,
     AdminAuthService,
@@ -46,6 +50,7 @@ import { RequestsModule } from '../requests/requests.module';
     AdminBootstrapService,
     AdminGuard,
     AdminTrafficService,
+    AdminRolesService,
   ],
   exports: [AdminService],
 })

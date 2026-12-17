@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,10 +11,21 @@ import { Model } from 'mongoose';
 import { AdminUser, AdminUserDocument } from '../../database/schemas/admin-user.schema';
 import { BCRYPT_ROUNDS } from './admin-auth.service';
 import { CreateStaffDto, UpdateStaffDto } from './dto/staff.dto';
+import { AdminRolesService } from './admin-roles.service';
+import { SYSTEM_ADMIN_ROLE } from './admin-permissions';
 
 @Injectable()
 export class AdminStaffService {
-  constructor(@InjectModel(AdminUser.name) private readonly users: Model<AdminUserDocument>) {}
+  constructor(
+    @InjectModel(AdminUser.name) private readonly users: Model<AdminUserDocument>,
+    @Inject(AdminRolesService) private readonly roles: Pick<AdminRolesService, 'exists'>,
+  ) {}
+
+  private async assertRoleExists(role: string | undefined) {
+    if (role !== undefined && !(await this.roles.exists(role))) {
+      throw new BadRequestException('role_not_found');
+    }
+  }
 
   private format(user: AdminUserDocument) {
     return {
@@ -34,6 +46,7 @@ export class AdminStaffService {
   }
 
   async create(dto: CreateStaffDto, createdBy: string) {
+    await this.assertRoleExists(dto.role);
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     try {
       const user = await this.users.create({
@@ -54,15 +67,16 @@ export class AdminStaffService {
 
   /** Захист від втрати доступу: не можна позбутись останнього активного адміна чи змінити себе. */
   private async assertSafeChange(target: AdminUserDocument, actorId: string, dto: UpdateStaffDto) {
-    const demoting = dto.role !== undefined && dto.role !== 'admin' && target.role === 'admin';
+    const demoting =
+      dto.role !== undefined && dto.role !== SYSTEM_ADMIN_ROLE && target.role === SYSTEM_ADMIN_ROLE;
     const deactivating = dto.isActive === false && target.isActive;
     if (target._id.toString() === actorId && (demoting || deactivating)) {
       throw new BadRequestException('cannot_modify_self');
     }
-    if (target.role === 'admin' && target.isActive && (demoting || deactivating)) {
+    if (target.role === SYSTEM_ADMIN_ROLE && target.isActive && (demoting || deactivating)) {
       const otherAdmins = await this.users.countDocuments({
         _id: { $ne: target._id },
-        role: 'admin',
+        role: SYSTEM_ADMIN_ROLE,
         isActive: true,
       });
       if (otherAdmins === 0) throw new BadRequestException('last_admin');
@@ -72,6 +86,7 @@ export class AdminStaffService {
   async update(id: string, dto: UpdateStaffDto, actorId: string) {
     const user = await this.users.findById(id).exec();
     if (!user) throw new NotFoundException('staff_not_found');
+    await this.assertRoleExists(dto.role);
     await this.assertSafeChange(user, actorId, dto);
 
     if (dto.name !== undefined) user.name = dto.name.trim();

@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
-import { ADMIN_ROLES, type AdminRole } from '../../modules/admin/admin-permissions';
+import type { AdminRole } from '../../modules/admin/admin-permissions';
 
 export type AdminUserDocument = AdminUser & Document;
 
@@ -18,7 +18,8 @@ export class AdminUser {
   @Prop({ required: true, select: false })
   passwordHash: string;
 
-  @Prop({ type: String, enum: ADMIN_ROLES, required: true })
+  /** Ключ ролі з колекції admin_roles */
+  @Prop({ type: String, required: true, trim: true, lowercase: true })
   role: AdminRole;
 
   @Prop({ type: Boolean, default: true })

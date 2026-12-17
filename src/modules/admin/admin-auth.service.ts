@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   HttpException,
   HttpStatus,
   Injectable,
@@ -12,7 +13,8 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { Model } from 'mongoose';
 import { AdminUser, AdminUserDocument } from '../../database/schemas/admin-user.schema';
-import { AdminRole, AdminPermission, ROLE_PERMISSIONS } from './admin-permissions';
+import type { AdminRole, AdminPermission } from './admin-permissions';
+import { AdminRolesService, type RolePermissionsResolver } from './admin-roles.service';
 
 export interface AdminTokenPayload {
   sub: string;
@@ -40,6 +42,7 @@ export class AdminAuthService {
     private readonly config: ConfigService,
     private readonly jwt: JwtService,
     @InjectModel(AdminUser.name) private readonly users: Model<AdminUserDocument>,
+    @Inject(AdminRolesService) private readonly roles: RolePermissionsResolver,
   ) {}
 
   private get secret(): string {
@@ -50,15 +53,15 @@ export class AdminAuthService {
     return this.config.get<number>('admin.expiresInSeconds') ?? 8 * 60 * 60;
   }
 
-  toIdentity(
+  async toIdentity(
     user: AdminUserDocument | (AdminUser & { _id: { toString(): string } }),
-  ): AdminIdentity {
+  ): Promise<AdminIdentity> {
     return {
       id: user._id.toString(),
       login: user.login,
       name: user.name,
       role: user.role,
-      permissions: ROLE_PERMISSIONS[user.role],
+      permissions: await this.roles.permissionsFor(user.role),
     };
   }
 
@@ -91,7 +94,7 @@ export class AdminAuthService {
       secret: this.secret,
       expiresIn: this.expiresIn,
     });
-    return { accessToken, expiresIn: this.expiresIn, admin: this.toIdentity(user) };
+    return { accessToken, expiresIn: this.expiresIn, admin: await this.toIdentity(user) };
   }
 
   private async registerFailure(user: AdminUserDocument, now: Date) {
