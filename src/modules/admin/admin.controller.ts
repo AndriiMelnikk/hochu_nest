@@ -1,6 +1,18 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Query, Req } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  UseGuards,
+  Query,
+  Req,
+  DefaultValuePipe,
+  ParseEnumPipe,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
+import { AdminTrafficService, type TrafficRange } from './admin-traffic.service';
 import { AdminGuard, type AdminRequest } from './guards/admin.guard';
 import {
   BulkModerationDto,
@@ -15,7 +27,10 @@ import { ParseObjectIdPipe } from '../../common/pipes/parse-objectid.pipe';
 @UseGuards(AdminGuard)
 @ApiBearerAuth()
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly trafficService: AdminTrafficService,
+  ) {}
 
   @Get('analytics')
   @RequirePermission('analytics.view')
@@ -23,6 +38,16 @@ export class AdminController {
   @ApiResponse({ status: 200, description: 'Analytics data' })
   async getAnalytics() {
     return this.adminService.getAnalytics();
+  }
+
+  @Get('analytics/traffic')
+  @RequirePermission('analytics.traffic')
+  @ApiOperation({ summary: 'Website traffic from Google Analytics 4' })
+  async getTraffic(
+    @Query('range', new DefaultValuePipe('30d'), new ParseEnumPipe(['7d', '30d', '90d']))
+    range: TrafficRange,
+  ) {
+    return this.trafficService.getTraffic(range);
   }
 
   @Get('requests')

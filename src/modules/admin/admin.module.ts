@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule } from '@nestjs/config';
 import adminConfig from '../../config/admin.config';
+import gaConfig from '../../config/ga.config';
 import { AdminController } from './admin.controller';
 import { AdminAuthController } from './admin-auth.controller';
 import { AdminAuthService } from './admin-auth.service';
@@ -12,6 +13,7 @@ import { AdminBootstrapService } from './admin-bootstrap.service';
 import { AdminUser, AdminUserSchema } from '../../database/schemas/admin-user.schema';
 import { AdminGuard } from './guards/admin.guard';
 import { AdminService } from './admin.service';
+import { AdminTrafficService } from './admin-traffic.service';
 import { Account, AccountSchema } from '../../database/schemas/account.schema';
 import { Profile, ProfileSchema } from '../../database/schemas/profile.schema';
 import { Request, RequestSchema } from '../../database/schemas/request.schema';
@@ -23,6 +25,7 @@ import { RequestsModule } from '../requests/requests.module';
 @Module({
   imports: [
     ConfigModule.forFeature(adminConfig),
+    ConfigModule.forFeature(gaConfig),
     JwtModule.register({}),
     MongooseModule.forFeature([
       { name: AdminUser.name, schema: AdminUserSchema },
@@ -36,7 +39,14 @@ import { RequestsModule } from '../requests/requests.module';
     RequestsModule,
   ],
   controllers: [AdminController, AdminAuthController, AdminStaffController],
-  providers: [AdminService, AdminAuthService, AdminStaffService, AdminBootstrapService, AdminGuard],
+  providers: [
+    AdminService,
+    AdminAuthService,
+    AdminStaffService,
+    AdminBootstrapService,
+    AdminGuard,
+    AdminTrafficService,
+  ],
   exports: [AdminService],
 })
 export class AdminModule {}
