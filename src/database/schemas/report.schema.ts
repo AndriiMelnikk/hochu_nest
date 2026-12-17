@@ -60,6 +60,15 @@ export class Report {
   })
   status: ReportStatus;
 
+  @Prop({ type: String, default: null })
+  resolvedBy: string | null;
+
+  @Prop({ type: Date, default: null })
+  resolvedAt: Date | null;
+
+  @Prop({ type: String, default: null })
+  resolutionNote: string | null;
+
   createdAt: Date;
   updatedAt: Date;
 }

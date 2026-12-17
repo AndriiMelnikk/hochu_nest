@@ -10,8 +10,8 @@ import { Model, FilterQuery, Types } from 'mongoose';
 import { Account, AccountDocument } from '../../database/schemas/account.schema';
 import { Profile, ProfileDocument } from '../../database/schemas/profile.schema';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
-import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
-import { Report, ReportDocument, ReportStatus } from '../../database/schemas/report.schema';
+import { Proposal, ProposalDocument } from '../../database/schemas/proposal.schema';
+import { Report, ReportDocument } from '../../database/schemas/report.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RequestsService } from '../requests/requests.service';
 import { NotificationType } from '../../database/schemas/notification.schema';
@@ -294,117 +294,6 @@ export class AdminService {
         `Failed to notify buyer about request ${request._id.toString()}`,
         error as Error,
       );
-    }
-  }
-
-  async getPendingProposals(page?: number, pageSize?: number) {
-    const skip = ((page || 1) - 1) * (pageSize || 20);
-    const results = await this.proposalModel
-      .find({ status: ProposalStatus.PENDING })
-      .populate({
-        path: 'sellerId',
-        select: 'name lastName avatar',
-        populate: { path: 'accountId', select: 'email' },
-      })
-      .populate('requestId', 'title')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(pageSize || 20)
-      .exec();
-
-    const count = await this.proposalModel
-      .countDocuments({ status: ProposalStatus.PENDING })
-      .exec();
-
-    return { count, results };
-  }
-
-  async approveProposal(id: string) {
-    await Promise.resolve();
-    return { success: true, message: `Proposal ${id} approved` };
-  }
-
-  async rejectProposal(id: string, reason: string) {
-    await this.proposalModel
-      .updateOne(
-        { _id: id },
-        { status: ProposalStatus.REJECTED, rejectionReason: reason },
-        { strict: false },
-      )
-      .exec();
-    return { success: true, message: 'Proposal rejected' };
-  }
-
-  async getReportedUsers(page?: number, pageSize?: number) {
-    const skip = ((page || 1) - 1) * (pageSize || 20);
-    const reports = await this.reportModel
-      .find({ targetType: 'user', status: ReportStatus.PENDING })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(pageSize || 20)
-      .exec();
-
-    const accountIds = Array.from(
-      new Set(
-        (reports as unknown[])
-          .map((r) => (r as { targetId?: { toString(): string } }).targetId?.toString())
-          .filter(Boolean),
-      ),
-    ) as string[];
-    const accounts = await this.accountModel
-      .find({ _id: { $in: accountIds } })
-      .select('-password')
-      .exec();
-
-    return { count: accounts.length, results: accounts };
-  }
-
-  async getReports(status?: ReportStatus, page?: number, pageSize?: number) {
-    const skip = ((page || 1) - 1) * (pageSize || 20);
-    const query: FilterQuery<ReportDocument> = {};
-    if (status) query.status = status;
-
-    const results = await this.reportModel
-      .find(query)
-      .populate('reporterId', 'name email')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(pageSize || 20)
-      .exec();
-
-    const count = await this.reportModel.countDocuments(query).exec();
-    return { count, results };
-  }
-
-  async updateReportStatus(id: string, status: ReportStatus) {
-    await this.reportModel.updateOne({ _id: id }, { status }).exec();
-    return { success: true };
-  }
-
-  async blockUser(id: string, reason: string, duration: string) {
-    const blockedUntil = this.calculateBlockedUntil(duration);
-    await this.accountModel.updateOne({ _id: id }, { isBlocked: true, blockedUntil }).exec();
-    return { success: true, message: 'User blocked' };
-  }
-
-  async unblockUser(id: string) {
-    await this.accountModel.updateOne({ _id: id }, { isBlocked: false, blockedUntil: null }).exec();
-    return { success: true, message: 'User unblocked' };
-  }
-
-  private calculateBlockedUntil(duration: string): Date {
-    const now = new Date();
-    switch (duration) {
-      case '24h':
-        return new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      case '7d':
-        return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-      case '30d':
-        return new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-      case 'permanent':
-        return new Date('2099-12-31');
-      default:
-        return new Date(now.getTime() + 24 * 60 * 60 * 1000);
     }
   }
 }

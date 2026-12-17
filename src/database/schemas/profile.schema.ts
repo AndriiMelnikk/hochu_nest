@@ -57,8 +57,18 @@ export class Profile {
   @Prop({ type: Boolean, default: false })
   isBlocked: boolean;
 
+  /** null при isBlocked = true означає безстрокове блокування. */
   @Prop({ default: null })
   blockedUntil: Date;
+
+  @Prop({ type: String, default: null })
+  blockReason: string | null;
+
+  @Prop({ type: Date, default: null })
+  blockedAt: Date | null;
+
+  @Prop({ type: String, default: null })
+  blockedBy: string | null;
 
   @Prop({ type: Number, default: 0, index: true })
   xp: number;

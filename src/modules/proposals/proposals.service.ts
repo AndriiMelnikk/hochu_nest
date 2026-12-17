@@ -147,7 +147,10 @@ export class ProposalsService {
     const pageSize = PaginationUtil.normalizePageSize(dto.pageSize);
     const skip = PaginationUtil.getSkip(page, pageSize);
 
-    const query: FilterQuery<ProposalDocument> = { requestId: new Types.ObjectId(requestId) };
+    const query: FilterQuery<ProposalDocument> = {
+      requestId: new Types.ObjectId(requestId),
+      hiddenByModeration: { $ne: true },
+    };
 
     if (dto.status) {
       query.status = { $in: dto.status };
@@ -211,7 +214,10 @@ export class ProposalsService {
       return { canPropose: false, reason: ProposalRejectionReason.NOT_SELLER };
     }
 
-    if (sellerProfile.isBlocked) {
+    if (
+      sellerProfile.isBlocked &&
+      (!sellerProfile.blockedUntil || sellerProfile.blockedUntil > new Date())
+    ) {
       return { canPropose: false, reason: ProposalRejectionReason.USER_BLOCKED };
     }
 

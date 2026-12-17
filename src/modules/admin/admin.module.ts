@@ -14,6 +14,14 @@ import { AdminUser, AdminUserSchema } from '../../database/schemas/admin-user.sc
 import { AdminRoleEntity, AdminRoleSchema } from '../../database/schemas/admin-role.schema';
 import { AdminRolesService } from './admin-roles.service';
 import { AdminRolesController } from './admin-roles.controller';
+import {
+  AdminProposalsController,
+  AdminReportsController,
+  AdminUsersController,
+} from './admin-moderation.controller';
+import { AdminProposalsService } from './admin-proposals.service';
+import { AdminUsersService } from './admin-users.service';
+import { AdminReportsService } from './admin-reports.service';
 import { AdminGuard } from './guards/admin.guard';
 import { AdminService } from './admin.service';
 import { AdminTrafficService } from './admin-traffic.service';
@@ -42,7 +50,15 @@ import { RequestsModule } from '../requests/requests.module';
     NotificationsModule,
     RequestsModule,
   ],
-  controllers: [AdminController, AdminAuthController, AdminStaffController, AdminRolesController],
+  controllers: [
+    AdminController,
+    AdminAuthController,
+    AdminStaffController,
+    AdminRolesController,
+    AdminProposalsController,
+    AdminUsersController,
+    AdminReportsController,
+  ],
   providers: [
     AdminService,
     AdminAuthService,
@@ -51,6 +67,9 @@ import { RequestsModule } from '../requests/requests.module';
     AdminGuard,
     AdminTrafficService,
     AdminRolesService,
+    AdminProposalsService,
+    AdminUsersService,
+    AdminReportsService,
   ],
   exports: [AdminService],
 })

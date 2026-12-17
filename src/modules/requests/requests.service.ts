@@ -368,10 +368,12 @@ export class RequestsService {
       this.proposalModel.countDocuments({
         requestId: new Types.ObjectId(id),
         status: ProposalStatus.PENDING,
+        hiddenByModeration: { $ne: true },
       }),
       this.proposalModel.countDocuments({
         requestId: new Types.ObjectId(id),
         status: ProposalStatus.REJECTED,
+        hiddenByModeration: { $ne: true },
       }),
     ]);
 

@@ -74,6 +74,25 @@ export class Proposal {
     changes?: Array<{ field: string; oldValue: any; newValue: any }>;
   }>;
 
+  /** Прихована модератором: не показується покупцю й у публічних списках. */
+  @Prop({ type: Boolean, default: false })
+  hiddenByModeration: boolean;
+
+  @Prop({ type: String, default: null })
+  moderationReason: string | null;
+
+  @Prop({ type: String, default: null })
+  moderatedBy: string | null;
+
+  @Prop({ type: Date, default: null })
+  moderatedAt: Date | null;
+
+  @Prop({
+    type: [{ action: String, reason: String, by: String, at: Date, _id: false }],
+    default: [],
+  })
+  moderationLog: { action: 'hidden' | 'restored'; reason?: string; by: string; at: Date }[];
+
   createdAt: Date;
   updatedAt: Date;
 }
@@ -85,3 +104,4 @@ ProposalSchema.index({ requestId: 1 });
 ProposalSchema.index({ sellerId: 1 });
 ProposalSchema.index({ status: 1 });
 ProposalSchema.index({ createdAt: -1 });
+ProposalSchema.index({ hiddenByModeration: 1, createdAt: -1 });
