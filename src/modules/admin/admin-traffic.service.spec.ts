@@ -44,6 +44,10 @@ describe('AdminTrafficService', () => {
     ).resolves.toEqual({ configured: false });
   });
 
+  it('treats OAuth credentials as configured', () => {
+    expect(build({ 'ga.propertyId': '123456', 'ga.oauthB64': 'e30=' }).isConfigured()).toBe(true);
+  });
+
   it('maps GA reports and fills missing days with zeros', async () => {
     const service = build(configured);
     stubPost(service, (path) =>

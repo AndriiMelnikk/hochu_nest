@@ -1,6 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleAuth } from 'google-auth-library';
+import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 
 export type TrafficRange = '7d' | '30d' | '90d';
 
@@ -42,12 +42,18 @@ interface GaReport {
 
 const num = (v: string | undefined) => Number(v) || 0;
 
+interface GaClient {
+  request<T>(opts: { url: string; method: 'POST'; data: unknown }): Promise<{ data: T }>;
+}
+
+const decode = <T>(b64: string) => JSON.parse(Buffer.from(b64, 'base64').toString('utf8')) as T;
+
 /** Звіти з GA4 Data API для сторінки «Аналітика → Трафік». */
 @Injectable()
 export class AdminTrafficService {
   private readonly logger = new Logger(AdminTrafficService.name);
   private readonly cache = new Map<TrafficRange, { at: number; data: TrafficReport }>();
-  private auth: GoogleAuth | null = null;
+  private client: GaClient | null = null;
 
   constructor(private readonly config: ConfigService) {}
 
@@ -55,26 +61,41 @@ export class AdminTrafficService {
     return this.config.get<string>('ga.propertyId') ?? '';
   }
 
-  isConfigured(): boolean {
-    return /^\d+$/.test(this.propertyId) && !!this.config.get<string>('ga.serviceAccountKeyB64');
+  private get oauthB64(): string {
+    return this.config.get<string>('ga.oauthB64') ?? '';
   }
 
-  private getAuth(): GoogleAuth {
-    if (this.auth) return this.auth;
-    const raw = Buffer.from(
-      this.config.get<string>('ga.serviceAccountKeyB64') ?? '',
-      'base64',
-    ).toString('utf8');
-    const credentials = JSON.parse(raw) as { client_email: string; private_key: string };
-    this.auth = new GoogleAuth({
-      credentials: { client_email: credentials.client_email, private_key: credentials.private_key },
-      scopes: [SCOPE],
-    });
-    return this.auth;
+  private get serviceAccountKeyB64(): string {
+    return this.config.get<string>('ga.serviceAccountKeyB64') ?? '';
+  }
+
+  isConfigured(): boolean {
+    return /^\d+$/.test(this.propertyId) && !!(this.oauthB64 || this.serviceAccountKeyB64);
+  }
+
+  /** OAuth власника GA має пріоритет над сервісним акаунтом. */
+  private async getClient(): Promise<GaClient> {
+    if (this.client) return this.client;
+    if (this.oauthB64) {
+      const c = decode<{ client_id: string; client_secret: string; refresh_token: string }>(
+        this.oauthB64,
+      );
+      const oauth = new OAuth2Client(c.client_id, c.client_secret);
+      oauth.setCredentials({ refresh_token: c.refresh_token });
+      this.client = oauth;
+    } else {
+      const k = decode<{ client_email: string; private_key: string }>(this.serviceAccountKeyB64);
+      const auth = new GoogleAuth({
+        credentials: { client_email: k.client_email, private_key: k.private_key },
+        scopes: [SCOPE],
+      });
+      this.client = await auth.getClient();
+    }
+    return this.client;
   }
 
   private async post<T>(path: string, body: unknown): Promise<T> {
-    const client = await this.getAuth().getClient();
+    const client = await this.getClient();
     const res = await client.request<T>({
       url: `${API}/properties/${this.propertyId}:${path}`,
       method: 'POST',
