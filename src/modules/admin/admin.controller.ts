@@ -13,6 +13,7 @@ import {
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AdminService } from './admin.service';
 import { AdminTrafficService, type TrafficRange } from './admin-traffic.service';
+import { AdminProductAnalyticsService, type ProductRange } from './admin-product-analytics.service';
 import { AdminGuard, type AdminRequest } from './guards/admin.guard';
 import {
   BulkModerationDto,
@@ -30,14 +31,18 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly trafficService: AdminTrafficService,
+    private readonly productAnalytics: AdminProductAnalyticsService,
   ) {}
 
   @Get('analytics')
   @RequirePermission('analytics.view')
-  @ApiOperation({ summary: 'Get platform analytics' })
+  @ApiOperation({ summary: 'Product analytics: users, requests, proposals, categories' })
   @ApiResponse({ status: 200, description: 'Analytics data' })
-  async getAnalytics() {
-    return this.adminService.getAnalytics();
+  async getAnalytics(
+    @Query('range', new DefaultValuePipe('30d'), new ParseEnumPipe(['7d', '30d', '90d']))
+    range: ProductRange,
+  ) {
+    return this.productAnalytics.get(range);
   }
 
   @Get('analytics/traffic')

@@ -40,41 +40,6 @@ export class AdminService {
     private readonly requestsService: RequestsService,
   ) {}
 
-  async getAnalytics() {
-    const [totalAccounts, activeRequests, totalProposals, profilesByType, requestsByCategory] =
-      await Promise.all([
-        this.accountModel.countDocuments().exec(),
-        this.requestModel.countDocuments({ status: RequestStatus.ACTIVE }).exec(),
-        this.proposalModel.countDocuments().exec(),
-        this.profileModel
-          .aggregate([{ $group: { _id: '$type', count: { $sum: 1 } } }])
-          .exec() as Promise<{ _id: string; count: number }[]>,
-        this.requestModel
-          .aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }])
-          .exec() as Promise<{ _id: string; count: number }[]>,
-      ]);
-
-    const buyers = profilesByType.find((p) => p._id === 'buyer')?.count ?? 0;
-    const sellers = profilesByType.find((p) => p._id === 'seller')?.count ?? 0;
-
-    return {
-      totalUsers: totalAccounts,
-      activeRequests,
-      totalProposals,
-      revenue: 0,
-      growth: '0%',
-      usersByRole: { buyers, sellers },
-      requestsByCategory: requestsByCategory.reduce(
-        (acc, item) => {
-          acc[item._id] = item.count;
-          return acc;
-        },
-        {} as Record<string, number>,
-      ),
-      activityChart: [],
-    };
-  }
-
   // ───────────── Модерація запитів ─────────────
 
   private static readonly APPROVABLE_FROM = [RequestStatus.PENDING, RequestStatus.REJECTED];

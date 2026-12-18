@@ -25,11 +25,13 @@ import { AdminReportsService } from './admin-reports.service';
 import { AdminGuard } from './guards/admin.guard';
 import { AdminService } from './admin.service';
 import { AdminTrafficService } from './admin-traffic.service';
+import { AdminProductAnalyticsService } from './admin-product-analytics.service';
 import { Account, AccountSchema } from '../../database/schemas/account.schema';
 import { Profile, ProfileSchema } from '../../database/schemas/profile.schema';
 import { Request, RequestSchema } from '../../database/schemas/request.schema';
 import { Proposal, ProposalSchema } from '../../database/schemas/proposal.schema';
 import { Report, ReportSchema } from '../../database/schemas/report.schema';
+import { Category, CategorySchema } from '../../database/schemas/category.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RequestsModule } from '../requests/requests.module';
 
@@ -46,6 +48,7 @@ import { RequestsModule } from '../requests/requests.module';
       { name: Request.name, schema: RequestSchema },
       { name: Proposal.name, schema: ProposalSchema },
       { name: Report.name, schema: ReportSchema },
+      { name: Category.name, schema: CategorySchema },
     ]),
     NotificationsModule,
     RequestsModule,
@@ -66,6 +69,7 @@ import { RequestsModule } from '../requests/requests.module';
     AdminBootstrapService,
     AdminGuard,
     AdminTrafficService,
+    AdminProductAnalyticsService,
     AdminRolesService,
     AdminProposalsService,
     AdminUsersService,
