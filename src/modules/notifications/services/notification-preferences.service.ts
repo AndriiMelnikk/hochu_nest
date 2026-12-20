@@ -37,8 +37,7 @@ export class NotificationPreferencesService {
     dto: UpdateNotificationPreferencesDto,
   ): Promise<NotificationPreferences> {
     const profile = await this.getOwnedProfile(profileId, accountId);
-    const current = profile.notificationPreferences ?? this.getDefaults();
-    const updated = this.mergePreferences(current, dto);
+    const updated = this.mergePreferences(this.toPlain(profile.notificationPreferences), dto);
 
     profile.notificationPreferences = updated;
     await profile.save();
@@ -69,6 +68,26 @@ export class NotificationPreferencesService {
     }
 
     return profile as unknown as ProfileDocument;
+  }
+
+  /**
+   * Збережені налаштування — вкладений документ Mongoose: його не можна розгортати через `{ ... }`,
+   * бо замість категорій вийдуть службові поля. Перетворюємо на звичайний об'єкт і доповнюємо
+   * дефолтами, щоб профілі зі старою схемою (без якоїсь категорії) теж зберігались.
+   */
+  private toPlain(stored: NotificationPreferences | undefined): NotificationPreferences {
+    const defaults = this.getDefaults();
+    if (!stored) return defaults;
+    const raw = (
+      typeof (stored as { toObject?: unknown }).toObject === 'function'
+        ? (stored as unknown as { toObject(): NotificationPreferences }).toObject()
+        : stored
+    ) as Partial<NotificationPreferences>;
+    const merged = { ...defaults } as Record<string, unknown>;
+    for (const key of Object.keys(defaults) as Array<keyof NotificationPreferences>) {
+      if (raw[key]) merged[key] = { ...defaults[key], ...raw[key] };
+    }
+    return merged as unknown as NotificationPreferences;
   }
 
   private mergePreferences(
