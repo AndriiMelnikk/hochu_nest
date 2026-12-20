@@ -12,6 +12,11 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { CreateProfileDto } from './dto/create-profile.dto';
 import { GetUsersDto } from './dto/get-users.dto';
 import { PaginationUtil } from '../../common/utils/pagination.util';
+import {
+  toOwnAccount,
+  toPublicAccount,
+  toPublicProfile,
+} from '../../common/utils/account-view.util';
 import { AchievementsService } from '../achievements/achievements.service';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
 import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
@@ -39,45 +44,23 @@ export class UsersService {
     return this.profileModel.findById(id).exec() as Promise<ProfileDocument | null>;
   }
 
-  async findOne(id: string) {
+  /** Публічні дані за ID акаунта або профілю. Доступно без входу, тож без email і службових полів. */
+  async findOnePublic(id: string) {
     const account = await this.accountModel.findById(id).exec();
     if (account) {
-      const profilesDocs = await this.profileModel.find({ accountId: account._id }).exec();
+      const profiles = await this.profileModel.find({ accountId: account._id }).exec();
       return {
-        // eslint-disable-next-line
-        account: this.sanitizeAccount(account as any),
-        // eslint-disable-next-line
-        profiles: (profilesDocs as any).map((p: any) => p.toObject() as unknown as Profile),
-      } as any;
+        account: toPublicAccount(account),
+        profiles: profiles.map((profile) => toPublicProfile(profile, account._id)),
+      };
     }
-    const profile = await this.profileModel.findById(id).populate('accountId').exec();
-    if (profile) {
-      let account: any = null;
-      if (
-        profile.accountId &&
-        typeof profile.accountId === 'object' &&
-        'email' in (profile.accountId as unknown as { email: unknown })
-      ) {
-        account = profile.accountId;
-      } else {
-        account = await this.accountModel.findById(profile.accountId).exec();
-      }
 
-      if (account) {
-        return {
-          // eslint-disable-next-line
-          account: this.sanitizeAccount(account as any),
-          // eslint-disable-next-line
-          profile: (profile as any).toObject() as unknown as Profile,
-        } as any;
-      }
+    const profile = await this.profileModel.findById(id).exec();
+    const owner = profile ? await this.accountModel.findById(profile.accountId).exec() : null;
+    if (!profile || !owner) {
+      throw new NotFoundException(`Account or profile with ID ${id} not found`);
     }
-    throw new NotFoundException(`Account or profile with ID ${id} not found`);
-  }
-
-  async findOnePublic(id: string) {
-    const result = await this.findOne(id);
-    return result;
+    return { account: toPublicAccount(owner), profile: toPublicProfile(profile, owner._id) };
   }
 
   async findByEmail(email: string): Promise<AccountDocument | null> {
@@ -98,7 +81,7 @@ export class UsersService {
       throw new NotFoundException('Profile not found');
     }
     return {
-      account: this.sanitizeAccount(account as Account & { _id: Types.ObjectId }),
+      account: toOwnAccount(account),
       profile,
     };
   }
@@ -190,7 +173,7 @@ export class UsersService {
     await account.save();
 
     return {
-      account: this.sanitizeAccount(account),
+      account: toOwnAccount(account),
       profile: currentProfile,
     };
   }
@@ -391,11 +374,5 @@ export class UsersService {
 
     profile.contacts = newContacts;
     return profile.save();
-  }
-
-  private sanitizeAccount(account: any) {
-    const obj = 'toObject' in account ? account.toObject() : { ...account };
-    delete (obj as { password?: string }).password;
-    return obj;
   }
 }

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Account } from '../../../database/schemas/account.schema';
+import type { OwnAccountView } from '../../../common/utils/account-view.util';
 
 export class ProfileSummaryDto {
   @ApiProperty()
@@ -31,8 +31,8 @@ export class AuthResponseDto {
   @ApiProperty({ description: 'JWT refresh token' })
   refresh_token: string;
 
-  @ApiProperty({ description: 'Account information' })
-  account: Omit<Account, 'password'>;
+  @ApiProperty({ type: Object, description: 'Account information' })
+  account: OwnAccountView;
 
   @ApiProperty({ type: [ProfileSummaryDto], description: 'List of profiles (buyer, seller)' })
   profiles: ProfileSummaryDto[];

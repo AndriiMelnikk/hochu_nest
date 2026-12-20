@@ -28,6 +28,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MailService } from '../mail/mail.service';
+import { toOwnAccount } from '../../common/utils/account-view.util';
 import { GoogleUser } from './strategies/google.strategy';
 
 @Injectable()
@@ -88,7 +89,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      account: this.sanitizeAccount(account as unknown as AccountDocument),
+      account: toOwnAccount(account),
       profiles: profiles.map((p) => ({
         id: (p as { _id: Types.ObjectId })._id.toString(),
         name: (p as { name: string }).name,
@@ -166,7 +167,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      account: this.sanitizeAccount(account as unknown as AccountDocument),
+      account: toOwnAccount(account),
       profiles: profiles.map((p) => ({
         id: (p as { _id: Types.ObjectId })._id.toString(),
         name: (p as { name: string }).name,
@@ -257,7 +258,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      account: this.sanitizeAccount(account as unknown as AccountDocument),
+      account: toOwnAccount(account),
       profiles: profiles.map((p) => ({
         id: (p as { _id: Types.ObjectId })._id.toString(),
         name: (p as { name: string }).name,
@@ -338,7 +339,7 @@ export class AuthService {
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
-      account: this.sanitizeAccount(account as unknown as AccountDocument),
+      account: toOwnAccount(account),
       profiles: profiles.map((p) => ({
         id: (p as { _id: Types.ObjectId })._id.toString(),
         name: (p as { name: string }).name,
@@ -502,6 +503,7 @@ export class AuthService {
         resetPasswordToken: token,
         resetPasswordExpires: { $gt: new Date() },
       })
+      .select('+resetPasswordToken +resetPasswordExpires')
       .exec();
 
     if (!account) {
@@ -603,11 +605,5 @@ export class AuthService {
         defaultValue: 'Invalid Google token',
       }),
     );
-  }
-
-  private sanitizeAccount(account: AccountDocument): Omit<Account, 'password'> {
-    const obj = account.toObject();
-    delete (obj as { password?: string }).password;
-    return obj as Omit<Account, 'password'>;
   }
 }

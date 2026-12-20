@@ -19,10 +19,11 @@ export class Account {
   @Prop({ type: Boolean, default: false })
   isAdmin: boolean;
 
-  @Prop()
+  /** Секрет: вибирається з бази лише явно, через `.select('+resetPasswordToken')`. */
+  @Prop({ select: false })
   resetPasswordToken?: string;
 
-  @Prop()
+  @Prop({ select: false })
   resetPasswordExpires?: Date;
 
   createdAt: Date;
