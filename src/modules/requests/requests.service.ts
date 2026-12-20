@@ -138,6 +138,7 @@ export class RequestsService {
             requestTitle: request.title,
           },
           link: `/request/${request._id.toString()}`,
+          channels: match.channels,
         }),
       ),
     );

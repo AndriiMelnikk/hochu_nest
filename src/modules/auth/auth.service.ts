@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { I18nContext, I18nService } from 'nestjs-i18n';
+import { requestLocale } from '../../common/utils/locale.util';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
@@ -94,6 +95,7 @@ export class AuthService {
       .find({ accountId: account._id })
       .lean<Profile[]>()
       .exec();
+    await this.rememberLocale(account._id);
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
@@ -172,6 +174,7 @@ export class AuthService {
       .find({ accountId: account._id })
       .lean<Profile[]>()
       .exec();
+    await this.rememberLocale(account._id);
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
@@ -263,6 +266,7 @@ export class AuthService {
       .lean<Profile[]>()
       .exec();
 
+    await this.rememberLocale(account._id);
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
@@ -344,6 +348,7 @@ export class AuthService {
       .lean<Profile[]>()
       .exec();
 
+    await this.rememberLocale(account._id);
     return {
       access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
@@ -528,6 +533,15 @@ export class AuthService {
     account.resetPasswordExpires = undefined;
 
     await account.save();
+  }
+
+  /** Запам'ятовує мову інтерфейсу: нею підуть пошта й Telegram, навіть коли дію зробив хтось інший. */
+  private async rememberLocale(accountId: Types.ObjectId): Promise<void> {
+    const locale = requestLocale();
+    if (!locale) return;
+    await this.accountModel
+      .updateOne({ _id: accountId, locale: { $ne: locale } }, { locale })
+      .exec();
   }
 
   private async generateTokens(

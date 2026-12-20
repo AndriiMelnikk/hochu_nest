@@ -20,7 +20,8 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   server: Server;
 
   private readonly logger = new Logger(NotificationsGateway.name);
-  private connectedUsers = new Map<string, string>();
+  /** Скільки вкладок кожного акаунта зараз відкрито. */
+  private openTabs = new Map<string, number>();
 
   constructor(
     private jwtService: JwtService,
@@ -42,8 +43,9 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
       });
 
       const userId: string = payload.sub;
-      this.connectedUsers.set(userId, client.id);
       (client.data as { userId?: string }).userId = userId;
+      void client.join(this.room(userId));
+      this.openTabs.set(userId, (this.openTabs.get(userId) ?? 0) + 1);
 
       this.logger.log(`Notifications client connected: ${client.id} (User: ${userId})`);
     } catch (error) {
@@ -59,19 +61,23 @@ export class NotificationsGateway implements OnGatewayConnection, OnGatewayDisco
   handleDisconnect(client: Socket) {
     const userId = (client.data as { userId?: string }).userId;
     if (userId) {
-      this.connectedUsers.delete(userId);
+      const left = (this.openTabs.get(userId) ?? 1) - 1;
+      if (left > 0) this.openTabs.set(userId, left);
+      else this.openTabs.delete(userId);
       this.logger.log(`Notifications client disconnected: ${client.id} (User: ${userId})`);
     }
   }
 
   isAccountOnline(accountId: string): boolean {
-    return this.connectedUsers.has(accountId);
+    return this.openTabs.has(accountId);
   }
 
+  /** Надсилає подію в усі відкриті вкладки акаунта, а не лише в останню. */
   emitToAccount(accountId: string, event: string, payload: unknown): void {
-    const socketId = this.connectedUsers.get(accountId);
-    if (socketId) {
-      this.server.to(socketId).emit(event, payload);
-    }
+    this.server.to(this.room(accountId)).emit(event, payload);
+  }
+
+  private room(accountId: string): string {
+    return `account:${accountId}`;
   }
 }

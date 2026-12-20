@@ -5,14 +5,25 @@ import { Profile, ProfileDocument, ProfileType } from '../../../database/schemas
 import { RequestDocument } from '../../../database/schemas/request.schema';
 import { Category } from '../../../database/schemas/category.schema';
 import { RequestSubscription } from '../../../database/schemas/request-subscription.schema';
-import { NotificationCategory } from '../../../database/enums/notification-category.enum';
+import {
+  NotificationCategory,
+  NotificationChannel,
+} from '../../../database/enums/notification-category.enum';
 import { NewRequestsPreference } from '../../../database/schemas/notification-preferences.schema';
 
 export interface MatchedSellerProfile {
   profile: ProfileDocument;
   accountId: string;
+  /** Канали з підписок, під які підійшов запит; без підписки — загальні налаштування профілю. */
+  channels?: NotificationChannel[];
 }
 
+type SubscriptionFilters = Pick<
+  RequestSubscription,
+  'categories' | 'location' | 'budgetMin' | 'budgetMax'
+>;
+
+/** Продавці, яким варто показати новий запит: за підписками або за фільтром у налаштуваннях. */
 @Injectable()
 export class RequestSubscriptionMatcherService {
   constructor(
@@ -23,108 +34,108 @@ export class RequestSubscriptionMatcherService {
   ) {}
 
   async findMatchingSellerProfiles(request: RequestDocument): Promise<MatchedSellerProfile[]> {
-    const buyerProfile = await this.profileModel.findById(request.buyerId).exec();
+    const [buyerProfile, requestCategoryIds] = await Promise.all([
+      this.profileModel.findById(request.buyerId).exec(),
+      this.categoryLineage(request.category),
+    ]);
     const buyerAccountId = buyerProfile?.accountId?.toString();
 
-    const [subscriptionMatches, preferenceMatches] = await Promise.all([
-      this.findFromSubscriptions(request, buyerAccountId),
-      this.findFromEmbeddedPreferences(request, buyerAccountId),
-    ]);
+    const subscriptionMatches = await this.findFromSubscriptions(
+      request,
+      requestCategoryIds,
+      buyerAccountId,
+    );
+    const preferenceMatches = await this.findFromEmbeddedPreferences(
+      request,
+      requestCategoryIds,
+      buyerAccountId,
+    );
 
-    const seen = new Set<string>();
-    const results: MatchedSellerProfile[] = [];
-
-    for (const match of [...subscriptionMatches, ...preferenceMatches]) {
-      const key = match.profile._id.toString();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      results.push(match);
-    }
-
-    return results;
+    const seen = new Set(subscriptionMatches.map((match) => match.profile._id.toString()));
+    return [
+      ...subscriptionMatches,
+      ...preferenceMatches.filter((match) => !seen.has(match.profile._id.toString())),
+    ];
   }
 
   private async findFromSubscriptions(
     request: RequestDocument,
+    requestCategoryIds: string[],
     buyerAccountId?: string,
   ): Promise<MatchedSellerProfile[]> {
     const subscriptions = await this.requestSubscriptionModel.find({ enabled: true }).lean().exec();
-    if (subscriptions.length === 0) {
-      return [];
-    }
+    const matching = subscriptions.filter((subscription) =>
+      this.matchesSubscriptionFilters(request, requestCategoryIds, subscription),
+    );
+    if (matching.length === 0) return [];
 
-    const sellerProfileIds = subscriptions.map((s) => s.sellerProfileId);
     const profiles = await this.profileModel
       .find({
-        _id: { $in: sellerProfileIds },
+        _id: { $in: matching.map((subscription) => subscription.sellerProfileId) },
         type: ProfileType.SELLER,
         isBlocked: false,
       })
       .exec();
-    const profileById = new Map(profiles.map((p) => [p._id.toString(), p]));
+    const profileById = new Map(profiles.map((profile) => [profile._id.toString(), profile]));
 
-    const results: MatchedSellerProfile[] = [];
-
-    for (const subscriptionDoc of subscriptions) {
-      const profile = profileById.get(subscriptionDoc.sellerProfileId.toString());
+    // Кілька підписок одного продавця дають одне сповіщення з усіма їхніми каналами
+    const byProfile = new Map<string, MatchedSellerProfile>();
+    for (const subscription of matching) {
+      const id = subscription.sellerProfileId.toString();
+      const profile = profileById.get(id);
       if (!profile) continue;
       if (buyerAccountId && profile.accountId.toString() === buyerAccountId) continue;
 
-      if (!(await this.matchesSubscriptionFilters(request, subscriptionDoc))) continue;
-
-      results.push({
+      const match = byProfile.get(id) ?? {
         profile,
         accountId: profile.accountId.toString(),
-      });
+        channels: [],
+      };
+      match.channels = [...new Set([...(match.channels ?? []), ...(subscription.channels ?? [])])];
+      byProfile.set(id, match);
     }
-
-    return results;
+    return [...byProfile.values()];
   }
 
   private async findFromEmbeddedPreferences(
     request: RequestDocument,
+    requestCategoryIds: string[],
     buyerAccountId?: string,
   ): Promise<MatchedSellerProfile[]> {
-    const sellers = await this.profileModel
-      .find({
-        type: ProfileType.SELLER,
-        isBlocked: false,
-        [`notificationPreferences.${NotificationCategory.NEW_REQUESTS}.enabled`]: true,
-      })
-      .exec();
+    const [sellers, withSubscriptions] = await Promise.all([
+      this.profileModel
+        .find({
+          type: ProfileType.SELLER,
+          isBlocked: false,
+          [`notificationPreferences.${NotificationCategory.NEW_REQUESTS}.enabled`]: true,
+        })
+        .exec(),
+      this.requestSubscriptionModel.distinct('sellerProfileId').exec(),
+    ]);
+    // Продавець з окремими підписками отримує сповіщення лише за ними
+    const hasSubscriptions = new Set(withSubscriptions.map((id) => String(id)));
 
     const results: MatchedSellerProfile[] = [];
-
     for (const profile of sellers) {
       if (buyerAccountId && profile.accountId.toString() === buyerAccountId) continue;
+      if (hasSubscriptions.has(profile._id.toString())) continue;
 
       const pref = profile.notificationPreferences?.[NotificationCategory.NEW_REQUESTS] as
         | NewRequestsPreference
         | undefined;
-
       if (!pref?.enabled) continue;
+      if (!this.matchesPreferenceFilters(request, requestCategoryIds, pref)) continue;
 
-      const hasDedicatedSubscription = await this.requestSubscriptionModel
-        .exists({ sellerProfileId: profile._id })
-        .exec();
-
-      if (hasDedicatedSubscription) continue;
-
-      if (!(await this.matchesPreferenceFilters(request, pref))) continue;
-
-      results.push({
-        profile,
-        accountId: profile.accountId.toString(),
-      });
+      results.push({ profile, accountId: profile.accountId.toString() });
     }
-
     return results;
   }
 
-  private async matchesSubscriptionFilters(
+  private matchesSubscriptionFilters(
     request: RequestDocument,
-    subscription: Pick<RequestSubscription, 'categories' | 'location' | 'budgetMin' | 'budgetMax'>,
-  ): Promise<boolean> {
+    requestCategoryIds: string[],
+    subscription: SubscriptionFilters,
+  ): boolean {
     if (subscription.location && request.location !== subscription.location) {
       return false;
     }
@@ -141,45 +152,31 @@ export class RequestSubscriptionMatcherService {
       return false;
     }
 
-    if (subscription.categories.length > 0) {
-      return this.categoryMatches(request.category, subscription.categories);
-    }
-
-    return true;
+    return this.categoryMatches(requestCategoryIds, subscription.categories);
   }
 
-  private async matchesPreferenceFilters(
+  private matchesPreferenceFilters(
     request: RequestDocument,
+    requestCategoryIds: string[],
     pref: NewRequestsPreference,
-  ): Promise<boolean> {
+  ): boolean {
     if (pref.location && request.location !== pref.location) {
       return false;
     }
-
-    if (pref.categories && pref.categories.length > 0) {
-      return this.categoryMatches(request.category, pref.categories);
-    }
-
-    return true;
+    return this.categoryMatches(requestCategoryIds, pref.categories ?? []);
   }
 
-  private async categoryMatches(
-    requestCategoryId: Types.ObjectId | undefined,
-    filterCategoryIds: Types.ObjectId[],
-  ): Promise<boolean> {
-    if (!requestCategoryId) {
-      return false;
-    }
+  /** Порожній фільтр — усі категорії; інакше підходить сама категорія запиту або будь-який її предок. */
+  private categoryMatches(requestCategoryIds: string[], filterIds: Types.ObjectId[]): boolean {
+    if (filterIds.length === 0) return true;
+    return filterIds.some((id) => requestCategoryIds.includes(id.toString()));
+  }
 
-    const requestCategory = await this.categoryModel.findById(requestCategoryId).exec();
-    if (!requestCategory) {
-      return false;
-    }
-
-    const requestCategoryIds = [requestCategory._id, ...(requestCategory.path ?? [])].map((id) =>
-      id.toString(),
-    );
-
-    return filterCategoryIds.some((filterId) => requestCategoryIds.includes(filterId.toString()));
+  /** Категорія запиту разом з її батьківськими — один запит до бази на весь підбір. */
+  private async categoryLineage(categoryId?: Types.ObjectId): Promise<string[]> {
+    if (!categoryId) return [];
+    const category = await this.categoryModel.findById(categoryId).exec();
+    if (!category) return [];
+    return [category._id, ...(category.path ?? [])].map((id) => id.toString());
   }
 }

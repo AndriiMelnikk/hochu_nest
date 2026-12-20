@@ -112,5 +112,16 @@
         "message": "A new request \"{requestTitle}\" appeared in your category"
       }
     }
+  },
+  "telegram": {
+    "not_configured": "Telegram notifications are not set up yet",
+    "open_button": "Open",
+    "bot": {
+      "linked": "✅ Done! Telegram is connected to {email}. Shukayu notifications will arrive here.\n\nTo turn them off: /stop or the notification settings on the website.",
+      "link_invalid": "This link is invalid or has expired. Open the notification settings on the website and press \"Connect\" again.",
+      "unlinked": "Telegram notifications are turned off. You can connect again in the notification settings on the website.",
+      "not_linked": "This chat is not connected to any Shukayu account.",
+      "help": "This is the Shukayu notification bot.\n\nTo get notifications, open the notification settings on the website and press \"Connect\" next to Telegram. To turn them off: /stop."
+    }
   }
 }

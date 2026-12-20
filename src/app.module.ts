@@ -19,6 +19,7 @@ import novaPoshtaConfig from './config/nova-poshta.config';
 import googleConfig from './config/google.config';
 import mailConfig from './config/mail.config';
 import adminConfig from './config/admin.config';
+import telegramConfig from './config/telegram.config';
 
 // Modules
 import { AuthModule } from './modules/auth/auth.module';
@@ -39,6 +40,7 @@ import { CategoriesModule } from './modules/categories/categories.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { MailModule } from './modules/mail/mail.module';
 import { ContactModule } from './modules/contact/contact.module';
+import { TelegramModule } from './modules/telegram/telegram.module';
 
 @Module({
   imports: [
@@ -53,6 +55,7 @@ import { ContactModule } from './modules/contact/contact.module';
         mailConfig,
         googleConfig,
         adminConfig,
+        telegramConfig,
       ],
       envFilePath: process.env.NODE_ENV ? `.env.${process.env.NODE_ENV}` : '.env',
     }),
@@ -81,6 +84,7 @@ import { ContactModule } from './modules/contact/contact.module';
     BlogModule,
     ReportsModule,
     NotificationsModule,
+    TelegramModule,
     CategoriesModule,
     LocationsModule,
     UploadModule,

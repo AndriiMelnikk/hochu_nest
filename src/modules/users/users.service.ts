@@ -17,6 +17,7 @@ import {
   toPublicAccount,
   toPublicProfile,
 } from '../../common/utils/account-view.util';
+import { requestLocale } from '../../common/utils/locale.util';
 import {
   HIDDEN_PROFILE_FIELDS,
   HIDDEN_PROPOSAL_FIELDS,
@@ -86,6 +87,13 @@ export class UsersService {
     if (!profile) {
       throw new NotFoundException('Profile not found');
     }
+
+    // Сайт запитує /users/me під час кожного відкриття: так зміна мови доходить до пошти й Telegram
+    const locale = requestLocale();
+    if (locale && account.locale !== locale) {
+      await this.accountModel.updateOne({ _id: account._id }, { locale }).exec();
+    }
+
     return {
       account: toOwnAccount(account),
       profile,

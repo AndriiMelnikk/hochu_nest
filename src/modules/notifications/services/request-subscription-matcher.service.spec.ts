@@ -10,7 +10,7 @@ describe('RequestSubscriptionMatcherService', () => {
 
   const profileModel = { find: jest.fn(), findById: jest.fn() };
   const categoryModel = { findById: jest.fn() };
-  const requestSubscriptionModel = { find: jest.fn(), exists: jest.fn() };
+  const requestSubscriptionModel = { find: jest.fn(), distinct: jest.fn() };
 
   const service = new RequestSubscriptionMatcherService(
     profileModel as never,
@@ -23,7 +23,7 @@ describe('RequestSubscriptionMatcherService', () => {
     requestSubscriptionModel.find.mockReturnValue({
       lean: jest.fn().mockReturnValue({ exec: jest.fn().mockResolvedValue([]) }),
     });
-    requestSubscriptionModel.exists.mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+    requestSubscriptionModel.distinct.mockReturnValue({ exec: jest.fn().mockResolvedValue([]) });
     profileModel.findById.mockReturnValue({
       exec: jest.fn().mockResolvedValue({ accountId: new Types.ObjectId(buyerAccountId) }),
     });
@@ -100,5 +100,45 @@ describe('RequestSubscriptionMatcherService', () => {
 
     const matches = await service.findMatchingSellerProfiles(request as never);
     expect(matches).toHaveLength(0);
+  });
+
+  it('a seller with several matching subscriptions gets one notification with all their channels', async () => {
+    const seller = {
+      _id: sellerProfileId,
+      type: ProfileType.SELLER,
+      isBlocked: false,
+      accountId: new Types.ObjectId(),
+      notificationPreferences: defaultNotificationPreferences(),
+    };
+    requestSubscriptionModel.find.mockReturnValue({
+      lean: () => ({
+        exec: () =>
+          Promise.resolve([
+            { sellerProfileId, categories: [categoryId], channels: ['in_app', 'telegram'] },
+            { sellerProfileId, categories: [], channels: ['email'] },
+            { sellerProfileId, categories: [new Types.ObjectId()], channels: ['email'] },
+          ]),
+      }),
+    });
+    requestSubscriptionModel.distinct.mockReturnValue({
+      exec: () => Promise.resolve([sellerProfileId]),
+    });
+    profileModel.find.mockImplementation((filter: Record<string, unknown>) => ({
+      exec: () => Promise.resolve('_id' in filter ? [seller] : [seller]),
+    }));
+
+    const request = {
+      _id: new Types.ObjectId(),
+      buyerId: new Types.ObjectId(),
+      category: categoryId,
+      location: 'Kyiv',
+      budgetMax: 500,
+    };
+
+    const matches = await service.findMatchingSellerProfiles(request as never);
+    expect(matches).toHaveLength(1);
+    expect([...(matches[0].channels ?? [])].sort()).toEqual(['email', 'in_app', 'telegram']);
+    // Категорія запиту читається з бази один раз на весь підбір
+    expect(categoryModel.findById).toHaveBeenCalledTimes(1);
   });
 });

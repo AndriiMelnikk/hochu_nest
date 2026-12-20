@@ -19,6 +19,8 @@ import {
   RequestSubscriptionSchema,
 } from '../../database/schemas/request-subscription.schema';
 import { MailModule } from '../mail/mail.module';
+import { TelegramModule } from '../telegram/telegram.module';
+import { NotificationDeliveryService } from './services/notification-delivery.service';
 
 @Module({
   imports: [
@@ -37,11 +39,13 @@ import { MailModule } from '../mail/mail.module';
       inject: [ConfigService],
     }),
     MailModule,
+    TelegramModule,
   ],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
     NotificationDispatcher,
+    NotificationDeliveryService,
     NotificationPreferencesService,
     NotificationTemplatesService,
     RequestSubscriptionMatcherService,

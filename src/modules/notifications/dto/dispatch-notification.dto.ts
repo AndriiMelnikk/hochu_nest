@@ -1,4 +1,5 @@
 import { NotificationType } from '../../../database/schemas/notification.schema';
+import { NotificationChannel } from '../../../database/enums/notification-category.enum';
 
 export interface NotificationMetadataPayload {
   requestId?: string;
@@ -19,4 +20,6 @@ export interface DispatchNotificationDto {
   link?: string;
   lang?: string;
   skipInApp?: boolean;
+  /** Канали замість загальних налаштувань теми (наприклад, вибрані в підписці продавця). */
+  channels?: NotificationChannel[];
 }

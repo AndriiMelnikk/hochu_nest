@@ -37,7 +37,9 @@ describeWithDb('Deals on a real MongoDB', () => {
   const sellerB = new Types.ObjectId();
 
   beforeAll(async () => {
-    connection = await mongoose.createConnection(uri!).asPromise();
+    connection = await mongoose
+      .createConnection(uri!, { dbName: 'shukayu_test_deals' })
+      .asPromise();
     proposals = connection.model(
       Proposal.name,
       ProposalSchema,
