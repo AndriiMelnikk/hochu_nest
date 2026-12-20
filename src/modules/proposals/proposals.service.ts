@@ -1,11 +1,13 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types, FilterQuery } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { ClientSession, Connection, Model, Types, FilterQuery } from 'mongoose';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
@@ -21,10 +23,16 @@ import { NotificationType } from '../../database/schemas/notification.schema';
 import { ProposalRejectionReason } from './proposals.constants';
 import { GetProposalsByRequestDto } from './dto/get-proposals-by-request.dto';
 import { PaginationResult, PaginationUtil } from '../../common/utils/pagination.util';
+import { HIDDEN_PROPOSAL_FIELDS, HIDDEN_REQUEST_FIELDS } from '../../common/utils/public-fields';
+
+const PUBLIC_SELLER_FIELDS = 'name lastName avatar rating location memberSince completedDeals xp';
 
 @Injectable()
 export class ProposalsService {
+  private readonly logger = new Logger(ProposalsService.name);
+
   constructor(
+    @InjectConnection() private readonly connection: Connection,
     @InjectModel(Proposal.name) private proposalModel: Model<ProposalDocument>,
     @InjectModel(Request.name) private requestModel: Model<RequestDocument>,
     @InjectModel(Profile.name) private profileModel: Model<ProfileDocument>,
@@ -160,10 +168,8 @@ export class ProposalsService {
 
     const results = await this.proposalModel
       .find(query)
-      .populate({
-        path: 'sellerId',
-        select: 'name lastName avatar rating location memberSince completedDeals xp',
-      })
+      .select(HIDDEN_PROPOSAL_FIELDS)
+      .populate({ path: 'sellerId', select: PUBLIC_SELLER_FIELDS })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(pageSize)
@@ -262,6 +268,22 @@ export class ProposalsService {
       );
     }
 
+    return proposal;
+  }
+
+  /** Пропозиція для сторінки: без службових полів модерації; приховану бачить лише автор. */
+  async getPublic(id: string, viewerProfileId?: string) {
+    const proposal = await this.proposalModel
+      .findById(id)
+      .select(HIDDEN_PROPOSAL_FIELDS)
+      .populate({ path: 'sellerId', select: PUBLIC_SELLER_FIELDS })
+      .populate({ path: 'requestId', select: HIDDEN_REQUEST_FIELDS })
+      .exec();
+
+    const hidden = await this.proposalModel.exists({ _id: id, hiddenByModeration: true }).exec();
+    if (!proposal || (hidden && this.sellerIdOf(proposal) !== viewerProfileId)) {
+      throw new NotFoundException(this.t('proposals.proposal_not_found', { id }));
+    }
     return proposal;
   }
 
@@ -422,306 +444,259 @@ export class ProposalsService {
   }
 
   async accept(id: string, buyerProfileId: string) {
-    const proposal = await this.findOne(id);
-    const request = await this.requestModel.findById(proposal.requestId).exec();
+    const { proposal, request } = await this.loadForOwner(id, buyerProfileId, 'only_owner_accept');
 
-    if (!request) {
-      throw new NotFoundException(
-        this.i18n.t('common.proposals.request_not_found_short', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
+    if (request.status !== RequestStatus.ACTIVE) {
+      throw new BadRequestException(this.t('proposals.request_not_active'));
     }
-
-    if (request.buyerId.toString() !== buyerProfileId) {
-      throw new ForbiddenException(
-        this.i18n.t('common.proposals.only_owner_accept', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
-
-    if (request.status === RequestStatus.CLOSED) {
-      throw new BadRequestException(
-        this.i18n.t('common.proposals.request_already_closed', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
-
     if (proposal.status !== ProposalStatus.PENDING) {
-      throw new BadRequestException(
-        this.i18n.t('common.proposals.proposal_not_pending', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
+      throw new BadRequestException(this.t('proposals.proposal_not_pending'));
     }
 
-    const otherPendingProposalsCount = await this.proposalModel.countDocuments({
-      requestId: proposal.requestId,
-      _id: { $ne: id },
-      status: ProposalStatus.PENDING,
-    });
+    const sellerId = this.sellerIdOf(proposal);
 
-    await Promise.all([
-      this.proposalModel.updateOne({ _id: id }, { status: ProposalStatus.ACCEPTED }),
-      this.proposalModel.updateMany(
-        {
-          requestId: proposal.requestId,
-          _id: { $ne: id },
-          status: ProposalStatus.PENDING,
-        },
+    // Усе або нічого: друге одночасне прийняття не пройде умову статусу і відкотить свої зміни
+    await this.connection.transaction(async (session) => {
+      const accepted = await this.proposalModel.updateOne(
+        { _id: id, status: ProposalStatus.PENDING, hiddenByModeration: { $ne: true } },
+        { status: ProposalStatus.ACCEPTED },
+        { session },
+      );
+      if (accepted.modifiedCount !== 1) {
+        throw new ConflictException(this.t('proposals.proposal_not_pending'));
+      }
+
+      const others = await this.proposalModel.updateMany(
+        { requestId: request._id, _id: { $ne: id }, status: ProposalStatus.PENDING },
         { status: ProposalStatus.REJECTED },
-      ),
-      this.requestModel.updateOne(
-        { _id: request._id },
+        { session },
+      );
+
+      const closed = await this.requestModel.updateOne(
+        { _id: request._id, status: RequestStatus.ACTIVE },
         {
           status: RequestStatus.CLOSED,
-          executorId:
-            typeof proposal.sellerId === 'object' && proposal.sellerId && '_id' in proposal.sellerId
-              ? (proposal.sellerId as { _id: Types.ObjectId })._id
-              : (proposal.sellerId as Types.ObjectId),
+          executorId: new Types.ObjectId(sellerId),
           $inc: {
-            pendingProposalsCount: -(otherPendingProposalsCount + 1),
-            rejectedProposalsCount: otherPendingProposalsCount,
+            pendingProposalsCount: -(others.modifiedCount + 1),
+            rejectedProposalsCount: others.modifiedCount,
           },
         },
-      ),
-    ]);
+        { session },
+      );
+      if (closed.modifiedCount !== 1) {
+        throw new ConflictException(this.t('proposals.request_not_active'));
+      }
+    });
 
-    const sellerProfileIdStr =
-      typeof proposal.sellerId === 'object' && proposal.sellerId && '_id' in proposal.sellerId
-        ? (proposal.sellerId as { _id: Types.ObjectId })._id.toString()
-        : (proposal.sellerId as Types.ObjectId).toString();
+    await this.afterCommit(`accept ${id}`, async () => {
+      await Promise.all([
+        this.xpService.awardXp(buyerProfileId, 20),
+        this.xpService.awardXp(sellerId, 25),
+      ]);
+      await Promise.all([
+        this.achievementsService.checkAndUnlockAchievements(buyerProfileId),
+        this.achievementsService.checkAndUnlockAchievements(sellerId),
+      ]);
+      await this.notifySeller(
+        sellerId,
+        NotificationType.PROPOSAL_ACCEPTED,
+        id,
+        request,
+        `/proposal/${id}`,
+      );
+    });
 
-    await Promise.all([
-      this.xpService.awardXp(buyerProfileId, 20),
-      this.xpService.awardXp(sellerProfileIdStr, 25),
-    ]);
-
-    await Promise.all([
-      this.achievementsService.checkAndUnlockAchievements(buyerProfileId),
-      this.achievementsService.checkAndUnlockAchievements(sellerProfileIdStr),
-    ]);
-
-    const sellerProfile = await this.profileModel.findById(sellerProfileIdStr).exec();
-    if (sellerProfile) {
-      await this.notificationsService.dispatch({
-        type: NotificationType.PROPOSAL_ACCEPTED,
-        accountId: sellerProfile.accountId.toString(),
-        profileId: sellerProfile._id.toString(),
-        metadata: {
-          requestId: request._id.toString(),
-          proposalId: id,
-          requestTitle: request.title,
-        },
-        link: `/proposal/${id}`,
-      });
-    }
-
-    return {
-      success: true,
-      message: this.i18n.t('common.proposals.accepted_success', {
-        lang: I18nContext.current()?.lang,
-      }),
-    };
+    return { success: true, message: this.t('proposals.accepted_success') };
   }
 
   async reject(id: string, buyerProfileId: string) {
-    const proposal = await this.findOne(id);
-    const request = await this.requestModel.findById(proposal.requestId).exec();
-
-    if (!request) {
-      throw new NotFoundException(
-        this.i18n.t('common.proposals.request_not_found_short', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
-
-    if (request.buyerId.toString() !== buyerProfileId) {
-      throw new ForbiddenException(
-        this.i18n.t('common.proposals.only_owner_reject', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
+    const { proposal, request } = await this.loadForOwner(id, buyerProfileId, 'only_owner_reject');
 
     if (proposal.status !== ProposalStatus.PENDING) {
-      throw new BadRequestException(
-        this.i18n.t('common.proposals.proposal_not_pending', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
+      throw new BadRequestException(this.t('proposals.proposal_not_pending'));
     }
 
-    await this.proposalModel.updateOne({ _id: id }, { status: ProposalStatus.REJECTED });
-    await this.requestModel
-      .updateOne(
+    await this.connection.transaction(async (session) => {
+      const rejected = await this.proposalModel.updateOne(
+        { _id: id, status: ProposalStatus.PENDING },
+        { status: ProposalStatus.REJECTED },
+        { session },
+      );
+      if (rejected.modifiedCount !== 1) {
+        throw new ConflictException(this.t('proposals.proposal_not_pending'));
+      }
+      await this.requestModel.updateOne(
         { _id: request._id },
         { $inc: { pendingProposalsCount: -1, rejectedProposalsCount: 1 } },
-      )
-      .exec();
+        { session },
+      );
+    });
 
-    const sellerProfileIdStr =
-      typeof proposal.sellerId === 'object' && proposal.sellerId && '_id' in proposal.sellerId
-        ? (proposal.sellerId as { _id: Types.ObjectId })._id.toString()
-        : (proposal.sellerId as Types.ObjectId).toString();
-    const sellerProfile = await this.profileModel.findById(sellerProfileIdStr).exec();
-    if (sellerProfile) {
-      await this.notificationsService.dispatch({
-        type: NotificationType.PROPOSAL_REJECTED,
-        accountId: sellerProfile.accountId.toString(),
-        profileId: sellerProfile._id.toString(),
-        metadata: {
-          requestId: request._id.toString(),
-          proposalId: id,
-          requestTitle: request.title,
-        },
-        link: `/request/${request._id.toString()}`,
-      });
-    }
+    const sellerId = this.sellerIdOf(proposal);
+    await this.afterCommit(`reject ${id}`, () =>
+      this.notifySeller(
+        sellerId,
+        NotificationType.PROPOSAL_REJECTED,
+        id,
+        request,
+        `/request/${request._id.toString()}`,
+      ),
+    );
 
-    return {
-      success: true,
-      message: this.i18n.t('common.proposals.rejected_success', {
-        lang: I18nContext.current()?.lang,
-      }),
-    };
+    return { success: true, message: this.t('proposals.rejected_success') };
   }
 
   async complete(id: string, buyerProfileId: string) {
-    const proposal = await this.findOne(id);
-    const request = await this.requestModel.findById(proposal.requestId).exec();
-
-    if (!request) {
-      throw new NotFoundException(
-        this.i18n.t('common.proposals.request_not_found_short', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
-
-    if (request.buyerId.toString() !== buyerProfileId) {
-      throw new ForbiddenException(
-        this.i18n.t('common.proposals.only_owner_complete', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
+    const { proposal, request } = await this.loadForOwner(
+      id,
+      buyerProfileId,
+      'only_owner_complete',
+    );
 
     if (proposal.status !== ProposalStatus.ACCEPTED) {
-      throw new BadRequestException(
-        this.i18n.t('common.proposals.must_be_accepted_to_complete', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
+      throw new BadRequestException(this.t('proposals.must_be_accepted_to_complete'));
     }
 
-    await Promise.all([
-      this.proposalModel.updateOne({ _id: id }, { status: ProposalStatus.COMPLETED }),
-      this.requestModel.updateOne(
-        { _id: request._id },
-        {
-          status: RequestStatus.COMPLETED,
-        },
-      ),
-    ]);
+    const sellerId = this.sellerIdOf(proposal);
 
-    const sellerProfileIdStr =
-      typeof proposal.sellerId === 'object' && proposal.sellerId && '_id' in proposal.sellerId
-        ? (proposal.sellerId as { _id: Types.ObjectId })._id.toString()
-        : (proposal.sellerId as Types.ObjectId).toString();
+    // Інакше повторне натискання вдруге нарахувало б угоду в completedDeals
+    await this.connection.transaction(async (session) => {
+      await this.moveDeal(session, id, request._id, {
+        proposal: [ProposalStatus.ACCEPTED, ProposalStatus.COMPLETED],
+        request: [RequestStatus.CLOSED, RequestStatus.COMPLETED],
+        errorKey: 'proposals.must_be_accepted_to_complete',
+      });
+      await this.profileModel.updateMany(
+        { _id: { $in: [new Types.ObjectId(buyerProfileId), new Types.ObjectId(sellerId)] } },
+        { $inc: { completedDeals: 1 } },
+        { session },
+      );
+    });
 
-    const ProfileModel = this.profileModel;
-    await Promise.all([
-      ProfileModel.updateOne({ _id: buyerProfileId }, { $inc: { completedDeals: 1 } }),
-      ProfileModel.updateOne({ _id: sellerProfileIdStr }, { $inc: { completedDeals: 1 } }),
-    ]);
+    await this.afterCommit(`complete ${id}`, async () => {
+      await Promise.all([
+        this.xpService.awardXp(buyerProfileId, 30),
+        this.xpService.awardXp(sellerId, 50),
+      ]);
+      await Promise.all([
+        this.achievementsService.checkAndUnlockAchievements(buyerProfileId),
+        this.achievementsService.checkAndUnlockAchievements(sellerId),
+      ]);
+    });
 
-    await Promise.all([
-      this.xpService.awardXp(buyerProfileId, 30),
-      this.xpService.awardXp(sellerProfileIdStr, 50),
-    ]);
-
-    await Promise.all([
-      this.achievementsService.checkAndUnlockAchievements(buyerProfileId),
-      this.achievementsService.checkAndUnlockAchievements(sellerProfileIdStr),
-    ]);
-
-    return {
-      success: true,
-      message: this.i18n.t('common.proposals.completed_success', {
-        lang: I18nContext.current()?.lang,
-      }),
-    };
+    return { success: true, message: this.t('proposals.completed_success') };
   }
 
   async cancel(id: string, buyerProfileId: string) {
-    const proposal = await this.findOne(id);
-    const request = await this.requestModel.findById(proposal.requestId).exec();
-
-    if (!request) {
-      throw new NotFoundException(
-        this.i18n.t('common.proposals.request_not_found_short', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
-
-    if (request.buyerId.toString() !== buyerProfileId) {
-      throw new ForbiddenException(
-        this.i18n.t('common.proposals.only_owner_reject', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
+    const { proposal, request } = await this.loadForOwner(id, buyerProfileId, 'only_owner_reject');
 
     if (proposal.status !== ProposalStatus.ACCEPTED) {
-      throw new BadRequestException(
-        this.i18n.t('common.proposals.must_be_accepted_to_cancel', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
+      throw new BadRequestException(this.t('proposals.must_be_accepted_to_cancel'));
     }
 
-    await Promise.all([
-      this.proposalModel.updateOne({ _id: id }, { status: ProposalStatus.REJECTED }),
-      this.requestModel.updateOne(
-        { _id: request._id },
-        {
-          status: RequestStatus.ACTIVE,
-          $inc: { rejectedProposalsCount: 1 },
-          $unset: { executorId: '' },
-        },
-      ),
-    ]);
-
-    const sellerProfileIdStr =
-      typeof proposal.sellerId === 'object' && proposal.sellerId && '_id' in proposal.sellerId
-        ? (proposal.sellerId as { _id: Types.ObjectId })._id.toString()
-        : (proposal.sellerId as Types.ObjectId).toString();
-    const sellerProfile = await this.profileModel.findById(sellerProfileIdStr).exec();
-    if (sellerProfile) {
-      await this.notificationsService.dispatch({
-        type: NotificationType.PROPOSAL_CANCELLED,
-        accountId: sellerProfile.accountId.toString(),
-        profileId: sellerProfile._id.toString(),
-        metadata: {
-          requestId: request._id.toString(),
-          proposalId: id,
-          requestTitle: request.title,
-        },
-        link: `/request/${request._id.toString()}`,
+    await this.connection.transaction(async (session) => {
+      await this.moveDeal(session, id, request._id, {
+        proposal: [ProposalStatus.ACCEPTED, ProposalStatus.REJECTED],
+        request: [RequestStatus.CLOSED, RequestStatus.ACTIVE],
+        errorKey: 'proposals.must_be_accepted_to_cancel',
+        requestUpdate: { $inc: { rejectedProposalsCount: 1 }, $unset: { executorId: '' } },
       });
-    }
+    });
 
-    return {
-      success: true,
-      message: this.i18n.t('common.proposals.cancelled_success', {
-        lang: I18nContext.current()?.lang,
-      }),
-    };
+    const sellerId = this.sellerIdOf(proposal);
+    await this.afterCommit(`cancel ${id}`, () =>
+      this.notifySeller(
+        sellerId,
+        NotificationType.PROPOSAL_CANCELLED,
+        id,
+        request,
+        `/request/${request._id.toString()}`,
+      ),
+    );
+
+    return { success: true, message: this.t('proposals.cancelled_success') };
+  }
+
+  /** Пропозиція і її запит; 404, якщо чогось немає, 403, якщо запит не цього покупця. */
+  private async loadForOwner(id: string, buyerProfileId: string, forbiddenKey: string) {
+    const proposal = await this.findOne(id);
+    const request = await this.requestModel.findById(proposal.requestId).exec();
+    if (!request) {
+      throw new NotFoundException(this.t('proposals.request_not_found_short'));
+    }
+    if (request.buyerId.toString() !== buyerProfileId) {
+      throw new ForbiddenException(this.t(`proposals.${forbiddenKey}`));
+    }
+    return { proposal, request };
+  }
+
+  /** Переводить пропозицію і запит зі статусу в статус лише разом і лише з очікуваних статусів. */
+  private async moveDeal(
+    session: ClientSession,
+    proposalId: string,
+    requestId: Types.ObjectId,
+    step: {
+      proposal: [ProposalStatus, ProposalStatus];
+      request: [RequestStatus, RequestStatus];
+      errorKey: string;
+      requestUpdate?: Record<string, unknown>;
+    },
+  ) {
+    const [proposalFrom, proposalTo] = step.proposal;
+    const [requestFrom, requestTo] = step.request;
+
+    const proposalMoved = await this.proposalModel.updateOne(
+      { _id: proposalId, status: proposalFrom },
+      { status: proposalTo },
+      { session },
+    );
+    const requestMoved = await this.requestModel.updateOne(
+      { _id: requestId, status: requestFrom },
+      { status: requestTo, ...step.requestUpdate },
+      { session },
+    );
+    if (proposalMoved.modifiedCount !== 1 || requestMoved.modifiedCount !== 1) {
+      throw new ConflictException(this.t(step.errorKey));
+    }
+  }
+
+  /** Побічні дії після збереження угоди: їхня помилка не повинна повертати клієнту 500. */
+  private async afterCommit(label: string, work: () => Promise<unknown>) {
+    try {
+      await work();
+    } catch (error) {
+      this.logger.error(`Side effects failed after ${label}`, error as Error);
+    }
+  }
+
+  private async notifySeller(
+    sellerId: string,
+    type: NotificationType,
+    proposalId: string,
+    request: RequestDocument,
+    link: string,
+  ) {
+    const seller = await this.profileModel.findById(sellerId).exec();
+    if (!seller) return;
+    await this.notificationsService.dispatch({
+      type,
+      accountId: seller.accountId.toString(),
+      profileId: seller._id.toString(),
+      metadata: { requestId: request._id.toString(), proposalId, requestTitle: request.title },
+      link,
+    });
+  }
+
+  private sellerIdOf(proposal: ProposalDocument): string {
+    const seller = proposal.sellerId as unknown as { _id?: Types.ObjectId } | Types.ObjectId;
+    return seller instanceof Types.ObjectId
+      ? seller.toString()
+      : (seller?._id ?? (seller as Types.ObjectId)).toString();
+  }
+
+  private t(key: string, args?: Record<string, unknown>): string {
+    return this.i18n.t(`common.${key}`, { lang: I18nContext.current()?.lang, args });
   }
 
   private hasContactChannels(contacts: Profile['contacts'] | null | undefined): boolean {

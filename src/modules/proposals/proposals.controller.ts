@@ -5,6 +5,7 @@ import { CreateProposalDto } from './dto/create-proposal.dto';
 import { UpdateProposalDto } from './dto/update-proposal.dto';
 
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -59,12 +60,16 @@ export class ProposalsController {
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get proposal by ID' })
   @ApiParam({ name: 'id', description: 'Proposal ID' })
   @ApiResponse({ status: 200, description: 'Proposal found' })
   @ApiResponse({ status: 404, description: 'Proposal not found' })
-  async findOne(@Param('id', ParseObjectIdPipe) id: string) {
-    return this.proposalsService.findOne(id);
+  async findOne(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @CurrentUser() viewer?: { profileId?: string } | null,
+  ) {
+    return this.proposalsService.getPublic(id, viewer?.profileId);
   }
 
   @Patch(':id')

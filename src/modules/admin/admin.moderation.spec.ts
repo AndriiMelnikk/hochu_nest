@@ -62,6 +62,17 @@ describe('AdminService moderation', () => {
     );
   });
 
+  it('approve after an edit: tells the buyer, does not notify sellers about the request again', async () => {
+    const reapproved = {
+      ...doc,
+      moderationLog: [{ action: 'approved' }, { action: 'approved' }],
+    } as unknown as Doc;
+    const { svc, notifications, requestsService } = build({ updated: reapproved });
+    await svc.approveRequest('r1', 'admin');
+    expect(notifications.dispatch).toHaveBeenCalled();
+    expect(requestsService.notifySellersAboutNewRequest).not.toHaveBeenCalled();
+  });
+
   it('reject: requires a reason and stores it, notifying the author with it', async () => {
     const { svc, calls, notifications } = build({ updated: doc });
     await expect(svc.rejectRequest('r1', '   ')).rejects.toThrow(BadRequestException);

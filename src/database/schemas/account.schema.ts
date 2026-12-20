@@ -13,7 +13,8 @@ export class Account {
   @Prop({ required: false })
   password?: string;
 
-  @Prop({ default: null })
+  /** Немає поля, поки акаунт не прив'язаний до Google: null зламав би унікальний sparse-індекс. */
+  @Prop({ type: String })
   googleId?: string;
 
   @Prop({ type: Boolean, default: false })

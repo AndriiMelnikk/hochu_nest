@@ -27,7 +27,8 @@
     "migrate:request-subscriptions": "ts-node -r tsconfig-paths/register src/scripts/migrate-request-subscriptions.ts",
     "prepare": "husky || true",
     "commit": "git-cz",
-    "commit:retry": "git-cz --retry"
+    "commit:retry": "git-cz --retry",
+    "migrate:unset-null-google-id": "ts-node -r tsconfig-paths/register src/scripts/unset-null-google-id.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.972.0",
@@ -42,6 +43,7 @@
     "@nestjs/platform-socket.io": "^11.0.1",
     "@nestjs/schedule": "^6.1.1",
     "@nestjs/swagger": "^11.2.4",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/websockets": "^11.0.1",
     "@types/cron": "^2.0.1",
     "bcrypt": "^5.1.1",

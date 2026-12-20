@@ -27,6 +27,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { GoogleAuthGuard } from '../../common/guards/google-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { GoogleUser } from './strategies/google.strategy';
+import { HOUR, MINUTE, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -37,6 +38,7 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @RateLimit({ ip: { limit: 10, ttl: HOUR } })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register a new account with buyer and seller profiles' })
   @ApiBody({ type: RegisterDto })
@@ -47,6 +49,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @RateLimit({ ip: { limit: 30, ttl: 15 * MINUTE }, account: { limit: 10, ttl: 15 * MINUTE } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login with email and password' })
   @ApiBody({ type: LoginDto })
@@ -162,6 +165,7 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @RateLimit({ ip: { limit: 10, ttl: HOUR }, account: { limit: 3, ttl: HOUR } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset' })
   @ApiBody({ type: ForgotPasswordDto })
@@ -171,6 +175,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @RateLimit({ ip: { limit: 20, ttl: 15 * MINUTE } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password with token' })
   @ApiBody({ type: ResetPasswordDto })

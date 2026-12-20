@@ -174,10 +174,15 @@ export class AdminService {
     if (!request) await this.throwModerationError(id, 'approve');
 
     await this.notifyBuyer(request!, NotificationType.REQUEST_APPROVED);
-    try {
-      await this.requestsService.notifySellersAboutNewRequest(request!);
-    } catch (error) {
-      this.logger.error(`Failed to notify sellers about request ${id}`, error as Error);
+
+    // Продавців сповіщаємо лише про перше схвалення, а не після кожного редагування запиту
+    const approvals = (request!.moderationLog ?? []).filter((e) => e.action === 'approved').length;
+    if (approvals <= 1) {
+      try {
+        await this.requestsService.notifySellersAboutNewRequest(request!);
+      } catch (error) {
+        this.logger.error(`Failed to notify sellers about request ${id}`, error as Error);
+      }
     }
     return { success: true, message: 'Request approved' };
   }

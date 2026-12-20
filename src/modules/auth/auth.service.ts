@@ -57,10 +57,18 @@ export class AuthService {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const account = await this.accountModel.create({
-      email,
-      password: hashedPassword,
-    });
+    let account: AccountDocument;
+    try {
+      account = await this.accountModel.create({ email, password: hashedPassword });
+    } catch (error) {
+      // Дві одночасні реєстрації з одним email: другу відхиляє унікальний індекс
+      if ((error as { code?: number }).code === 11000) {
+        throw new ConflictException(
+          this.i18n.t('common.auth.user_exists', { lang: I18nContext.current()?.lang }),
+        );
+      }
+      throw error;
+    }
 
     const now = new Date();
     const profileType = type || ProfileType.BUYER;

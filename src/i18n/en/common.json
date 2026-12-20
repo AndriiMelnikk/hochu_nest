@@ -43,7 +43,8 @@
     "forbidden_update_request": "You can only update your own requests",
     "cannot_update_closed_request": "Cannot update closed request",
     "request_updated_at": "Request updated at {timestamp}",
-    "forbidden_delete_request": "You can only delete your own requests"
+    "forbidden_delete_request": "You can only delete your own requests",
+    "cannot_delete_request_with_deal": "A request with a deal cannot be deleted"
   },
   "proposals": {
     "request_not_found": "Request with ID {id} not found",
@@ -64,7 +65,9 @@
     "completed_success": "Deal completed successfully",
     "forbidden_update_proposal": "You can only update your own proposals",
     "only_owner_withdraw": "Only proposal owner can withdraw proposals",
-    "withdrawn_success": "Proposal withdrawn successfully"
+    "withdrawn_success": "Proposal withdrawn successfully",
+    "must_be_accepted_to_cancel": "Only an accepted proposal can be cancelled",
+    "cancelled_success": "Deal cancelled, the request is open again"
   },
   "notifications": {
     "templates": {

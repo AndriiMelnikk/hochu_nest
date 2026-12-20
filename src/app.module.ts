@@ -3,6 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { AcceptLanguageResolver, I18nModule, QueryResolver } from 'nestjs-i18n';
 import * as path from 'path';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { RATE_LIMIT_OPTIONS } from './common/rate-limit/rate-limit';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -55,6 +57,7 @@ import { ContactModule } from './modules/contact/contact.module';
       envFilePath: process.env.NODE_ENV ? `.env.${process.env.NODE_ENV}` : '.env',
     }),
     ScheduleModule.forRoot(),
+    ThrottlerModule.forRoot(RATE_LIMIT_OPTIONS),
     I18nModule.forRoot({
       fallbackLanguage: 'uk',
       loaderOptions: {

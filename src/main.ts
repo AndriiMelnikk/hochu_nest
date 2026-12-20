@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
@@ -6,7 +7,10 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { getAllowedOrigins, getCorsOptions } from './config/cors.origins';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // API стоїть за nginx на тій самій машині: справжня адреса клієнта — у X-Forwarded-For
+  app.set('trust proxy', 'loopback');
 
   // Global prefix
   app.setGlobalPrefix('api');

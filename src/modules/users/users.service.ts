@@ -17,6 +17,12 @@ import {
   toPublicAccount,
   toPublicProfile,
 } from '../../common/utils/account-view.util';
+import {
+  HIDDEN_PROFILE_FIELDS,
+  HIDDEN_PROPOSAL_FIELDS,
+  HIDDEN_REQUEST_FIELDS,
+  publicRequestStatusFilter,
+} from '../../common/utils/public-fields';
 import { AchievementsService } from '../achievements/achievements.service';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
 import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
@@ -87,7 +93,11 @@ export class UsersService {
   }
 
   async findProfile(profileId: string) {
-    const profile = await this.profileModel.findById(profileId).lean<Profile>().exec();
+    const profile = await this.profileModel
+      .findById(profileId)
+      .select(HIDDEN_PROFILE_FIELDS)
+      .lean<Profile>()
+      .exec();
     if (!profile) {
       throw new NotFoundException('Profile not found');
     }
@@ -295,22 +305,32 @@ export class UsersService {
   }
 
   async getProfileRequests(profileId: string, status?: string) {
-    const query: Record<string, unknown> = { buyerId: new Types.ObjectId(profileId) };
-    if (status) {
-      query.status = status as RequestStatus;
-    }
-    const results = await this.requestModel.find(query).sort({ createdAt: -1 }).exec();
+    // Публічний ендпоінт: запити на модерації та відхилені не показуються
+    const query: Record<string, unknown> = {
+      buyerId: new Types.ObjectId(profileId),
+      status: publicRequestStatusFilter(status as RequestStatus | undefined),
+    };
+    const results = await this.requestModel
+      .find(query)
+      .select(HIDDEN_REQUEST_FIELDS)
+      .sort({ createdAt: -1 })
+      .exec();
     const count = await this.requestModel.countDocuments(query).exec();
     return { count, results };
   }
 
   async getProfileProposals(profileId: string, status?: string) {
-    const query: Record<string, unknown> = { sellerId: new Types.ObjectId(profileId) };
+    // Публічний ендпоінт: приховані модератором пропозиції не показуються
+    const query: Record<string, unknown> = {
+      sellerId: new Types.ObjectId(profileId),
+      hiddenByModeration: { $ne: true },
+    };
     if (status) {
       query.status = status as ProposalStatus;
     }
     const results = await this.proposalModel
       .find(query)
+      .select(HIDDEN_PROPOSAL_FIELDS)
       .populate('requestId', 'title')
       .sort({ createdAt: -1 })
       .exec();

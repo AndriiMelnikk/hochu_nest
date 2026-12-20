@@ -43,7 +43,8 @@
     "forbidden_update_request": "Ви можете оновлювати тільки власні запити",
     "cannot_update_closed_request": "Неможливо оновити закритий запит",
     "request_updated_at": "Запит оновлено о {timestamp}",
-    "forbidden_delete_request": "Ви можете видаляти тільки власні запити"
+    "forbidden_delete_request": "Ви можете видаляти тільки власні запити",
+    "cannot_delete_request_with_deal": "Не можна видалити запит, за яким є угода"
   },
   "proposals": {
     "request_not_found": "Запит з ID {id} не знайдено",
@@ -64,7 +65,9 @@
     "completed_success": "Угоду успішно завершено",
     "forbidden_update_proposal": "Ви можете оновлювати тільки власні пропозиції",
     "only_owner_withdraw": "Відкликати пропозицію може лише її автор",
-    "withdrawn_success": "Пропозицію успішно відкликано"
+    "withdrawn_success": "Пропозицію успішно відкликано",
+    "must_be_accepted_to_cancel": "Скасувати можна лише прийняту пропозицію",
+    "cancelled_success": "Угоду скасовано, запит знову відкрито"
   },
   "notifications": {
     "templates": {

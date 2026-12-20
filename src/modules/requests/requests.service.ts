@@ -25,6 +25,10 @@ import { AchievementsService } from '../achievements/achievements.service';
 import { UploadService } from '../upload/upload.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../../database/schemas/notification.schema';
+import {
+  UNMODERATED_REQUEST_STATUSES,
+  publicRequestStatusFilter,
+} from '../../common/utils/public-fields';
 
 type PopulatedBuyer = {
   _id: Types.ObjectId;
@@ -52,8 +56,18 @@ export type PopulatedRequestDocument = Omit<RequestDocument, 'buyerId' | 'catego
   category: Category;
 };
 
-/** Статуси, які бачить лише автор запиту (і модератор через адмін-API). */
-const UNMODERATED_STATUSES: RequestStatus[] = [RequestStatus.PENDING, RequestStatus.REJECTED];
+const UNMODERATED_STATUSES = UNMODERATED_REQUEST_STATUSES;
+
+/** Запит із цими статусами вже не редагується: угода триває або завершена, чи запит скасовано. */
+const EDIT_LOCKED_STATUSES: RequestStatus[] = [
+  RequestStatus.CLOSED,
+  RequestStatus.COMPLETED,
+  RequestStatus.CANCELLED,
+];
+
+/** Поля, які перевіряє модератор: їхня зміна знову відправляє запит на модерацію. */
+const MODERATED_FIELDS = ['title', 'description', 'images', 'category'];
+const REVIEW_AGAIN_FROM: RequestStatus[] = [RequestStatus.ACTIVE, RequestStatus.REJECTED];
 
 const URGENCY_MAP: Record<number, string> = {
   1: 'Гнучко',
@@ -167,11 +181,7 @@ export class RequestsService {
 
     // Запити на модерації/відхилені бачить лише їхній автор
     if (viewerProfileId !== profileId) {
-      query.status = dto.status
-        ? UNMODERATED_STATUSES.includes(dto.status)
-          ? { $in: [] }
-          : dto.status
-        : { $nin: UNMODERATED_STATUSES };
+      query.status = publicRequestStatusFilter(dto.status);
     }
 
     if (dto.search) {
@@ -445,7 +455,7 @@ export class RequestsService {
       );
     }
 
-    if (request.status === RequestStatus.CLOSED) {
+    if (EDIT_LOCKED_STATUSES.includes(request.status)) {
       throw new BadRequestException(
         this.i18n.t('common.requests.cannot_update_closed_request', {
           lang: I18nContext.current()?.lang,
@@ -579,6 +589,14 @@ export class RequestsService {
     request.edits.push(editEntry);
 
     Object.assign(request, updateRequestDto);
+
+    // Інакше після схвалення можна було б підмінити текст і фото без перевірки
+    const contentChanged = changes.some((change) => MODERATED_FIELDS.includes(change.field));
+    if (contentChanged && REVIEW_AGAIN_FROM.includes(request.status)) {
+      request.status = RequestStatus.PENDING;
+      request.rejectionReason = undefined;
+    }
+
     await request.save();
 
     if (updateRequestDto.images && updateRequestDto.images.length > 0) {
@@ -635,6 +653,14 @@ export class RequestsService {
       );
     }
 
+    if (request.status === RequestStatus.CLOSED || request.status === RequestStatus.COMPLETED) {
+      throw new BadRequestException(
+        this.i18n.t('common.requests.cannot_delete_request_with_deal', {
+          lang: I18nContext.current()?.lang,
+        }),
+      );
+    }
+
     await this.requestModel.deleteOne({ _id: id }).exec();
     return { success: true };
   }
@@ -664,13 +690,11 @@ export class RequestsService {
     );
 
     // 3. Build the query for requests
+    // Публічний ендпоінт: запити на модерації та відхилені не показуються
     const query: FilterQuery<RequestDocument> = {
       _id: { $in: requestIds },
+      status: publicRequestStatusFilter(dto.status),
     };
-
-    if (dto.status) {
-      query.status = dto.status;
-    }
 
     if (dto.search) {
       query.$or = [
