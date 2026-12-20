@@ -10,9 +10,10 @@ import { LogWriterService } from './modules/logs/log-writer.service';
 import { RequestLoggingMiddleware } from './modules/logs/request-logging.middleware';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  // Без bufferLogs: якщо база недоступна під час старту, повідомлення мають одразу бути в консолі
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Консольний логер, що ще й зберігає помилки та попередження в error_logs
+  // Далі консольний логер, що ще й зберігає помилки та попередження в error_logs
   const logger = new AppLogger();
   app.useLogger(logger);
   logger.attach(app.get(LogWriterService));
