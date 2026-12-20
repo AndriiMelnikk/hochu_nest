@@ -5,17 +5,30 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { getAllowedOrigins, getCorsOptions } from './config/cors.origins';
+import { AppLogger } from './modules/logs/app-logger';
+import { LogWriterService } from './modules/logs/log-writer.service';
+import { RequestLoggingMiddleware } from './modules/logs/request-logging.middleware';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+
+  // Консольний логер, що ще й зберігає помилки та попередження в error_logs
+  const logger = new AppLogger();
+  app.useLogger(logger);
+  logger.attach(app.get(LogWriterService));
 
   // API стоїть за nginx на тій самій машині: справжня адреса клієнта — у X-Forwarded-For
   app.set('trust proxy', 'loopback');
+
+  // Журнал запитів: до всіх маршрутів, щоб бачити й 404 від сканерів
+  const requestLogging = app.get(RequestLoggingMiddleware);
+  app.use(requestLogging.use.bind(requestLogging));
 
   // Global prefix
   app.setGlobalPrefix('api');
 
   app.enableCors(getCorsOptions());
+  app.enableShutdownHooks();
 
   // Global validation pipe
   app.useGlobalPipes(

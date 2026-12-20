@@ -26,6 +26,8 @@ import { AdminGuard } from './guards/admin.guard';
 import { AdminService } from './admin.service';
 import { AdminTrafficService } from './admin-traffic.service';
 import { AdminProductAnalyticsService } from './admin-product-analytics.service';
+import { AdminLogsController } from './admin-logs.controller';
+import { AdminLogsService } from './admin-logs.service';
 import { Account, AccountSchema } from '../../database/schemas/account.schema';
 import { Profile, ProfileSchema } from '../../database/schemas/profile.schema';
 import { Request, RequestSchema } from '../../database/schemas/request.schema';
@@ -61,6 +63,7 @@ import { RequestsModule } from '../requests/requests.module';
     AdminProposalsController,
     AdminUsersController,
     AdminReportsController,
+    AdminLogsController,
   ],
   providers: [
     AdminService,
@@ -74,6 +77,7 @@ import { RequestsModule } from '../requests/requests.module';
     AdminProposalsService,
     AdminUsersService,
     AdminReportsService,
+    AdminLogsService,
   ],
   exports: [AdminService],
 })

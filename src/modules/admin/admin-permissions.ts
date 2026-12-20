@@ -12,6 +12,7 @@ export const ADMIN_PERMISSIONS = [
   'content.pages',
   'analytics.view',
   'analytics.traffic',
+  'logs.view',
   'staff.manage',
   'roles.manage',
 ] as const;

@@ -41,6 +41,7 @@ import { LocationsModule } from './modules/locations/locations.module';
 import { MailModule } from './modules/mail/mail.module';
 import { ContactModule } from './modules/contact/contact.module';
 import { TelegramModule } from './modules/telegram/telegram.module';
+import { LogsModule } from './modules/logs/logs.module';
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { TelegramModule } from './modules/telegram/telegram.module';
       resolvers: [{ use: QueryResolver, options: ['lang'] }, AcceptLanguageResolver],
     }),
     DatabaseModule,
+    LogsModule,
     AuthModule,
     MailModule,
     ContactModule,

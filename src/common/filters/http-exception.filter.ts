@@ -52,9 +52,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
 
       details = { field: exception.field };
-    } else if (exception instanceof Error) {
-      message = exception.message;
-      code = exception.name;
     }
 
     const errorResponse: {
@@ -62,6 +59,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         message: string;
         code: string;
         details?: any;
+        requestId?: string;
       };
     } = {
       error: {
@@ -74,10 +72,35 @@ export class HttpExceptionFilter implements ExceptionFilter {
       errorResponse.error.details = details;
     }
 
-    this.logger.error(
-      `${request.method} ${request.url} - ${status} - ${message}`,
-      exception instanceof Error ? exception.stack : undefined,
-    );
+    const isServerError = status >= HttpStatus.INTERNAL_SERVER_ERROR;
+    const requestId = response.locals?.requestId as string | undefined;
+    // Для журналу запитів (RequestLoggingMiddleware): стек потрібен лише для 5xx
+    if (response.locals) {
+      // Неочікувана помилка (не HttpException): клієнт бачить загальне повідомлення, а текст
+      // помилки (з іменами колекцій, ключами, шматками токенів) лишається лише в журналі
+      const unexpected = !(exception instanceof HttpException) && !this.isMulterError(exception);
+      response.locals.logError = {
+        code: unexpected && exception instanceof Error ? exception.name : code,
+        message: unexpected
+          ? exception instanceof Error
+            ? exception.message
+            : String(exception)
+          : Array.isArray(message)
+            ? (message as string[]).join('; ')
+            : String(message),
+        name: exception instanceof Error ? exception.name : undefined,
+        stack: isServerError && exception instanceof Error ? exception.stack : undefined,
+      };
+    }
+
+    if (isServerError) {
+      // Код, за яким користувач може повідомити про збій, а адмін — знайти його в журналі
+      if (requestId) errorResponse.error.requestId = requestId;
+      this.logger.error(
+        `${request.method} ${request.url} - ${status} - ${exception instanceof Error ? exception.message : message}`,
+        exception instanceof Error ? exception.stack : undefined,
+      );
+    }
 
     response.status(status).json(errorResponse);
   }
