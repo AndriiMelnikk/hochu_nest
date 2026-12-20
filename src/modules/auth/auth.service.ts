@@ -567,6 +567,8 @@ export class AuthService {
     const refreshToken = this.jwtService.sign(payload as any, {
       secret: refreshSecret,
       expiresIn: refreshExpiresIn as any,
+      // Без jti два входи за одну секунду давали однаковий токен і 500 на унікальному індексі
+      jwtid: crypto.randomUUID(),
     });
 
     const expiresAt = this.calculateExpirationDate(refreshExpiresIn);
