@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, FilterQuery, Types } from 'mongoose';
+import { Model, QueryFilter, Types } from 'mongoose';
 import { Account, AccountDocument } from '../../database/schemas/account.schema';
 import { Profile, ProfileDocument } from '../../database/schemas/profile.schema';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
@@ -97,7 +97,7 @@ export class AdminService {
     const pageSize = Math.min(100, Math.max(1, Math.floor(dto.pageSize || 20)));
     const status = dto.status ?? 'pending';
 
-    const query: FilterQuery<RequestDocument> = {};
+    const query: QueryFilter<RequestDocument> = {};
     if (status !== 'all') query.status = status as RequestStatus;
     else
       query.status = { $in: [RequestStatus.PENDING, RequestStatus.ACTIVE, RequestStatus.REJECTED] };
@@ -167,7 +167,7 @@ export class AdminService {
           $unset: { rejectionReason: '' },
           $push: { moderationLog: { action: 'approved', by: adminLogin, at: now } },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
 
@@ -178,6 +178,11 @@ export class AdminService {
     // Продавців сповіщаємо лише про перше схвалення, а не після кожного редагування запиту
     const approvals = (request!.moderationLog ?? []).filter((e) => e.action === 'approved').length;
     if (approvals <= 1) {
+      try {
+        await this.requestsService.rewardFirstApproval(request!);
+      } catch (error) {
+        this.logger.error(`Failed to award XP for request ${id}`, error as Error);
+      }
       try {
         await this.requestsService.notifySellersAboutNewRequest(request!);
       } catch (error) {
@@ -208,7 +213,7 @@ export class AdminService {
             moderationLog: { action: 'rejected', reason: trimmed, by: adminLogin, at: now },
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
 

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNumber, Min, Max, IsOptional, MaxLength } from 'class-validator';
+import { IsMongoId, IsString, IsNumber, Min, Max, IsOptional, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateReviewDto {
@@ -7,16 +7,16 @@ export class CreateReviewDto {
     example: '507f1f77bcf86cd799439011',
     description: 'Target profile ID (being reviewed)',
   })
-  @IsString()
+  @IsMongoId()
   targetProfileId: string;
 
   @ApiProperty({ example: '507f1f77bcf86cd799439012', description: 'Request ID', required: false })
-  @IsString()
+  @IsMongoId()
   @IsOptional()
   requestId?: string;
 
   @ApiProperty({ example: '507f1f77bcf86cd799439013', description: 'Proposal ID', required: false })
-  @IsString()
+  @IsMongoId()
   @IsOptional()
   proposalId?: string;
 

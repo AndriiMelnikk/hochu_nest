@@ -27,7 +27,6 @@ import { UsersModule } from './modules/users/users.module';
 import { RequestsModule } from './modules/requests/requests.module';
 import { ProposalsModule } from './modules/proposals/proposals.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
-import { MessagesModule } from './modules/messages/messages.module';
 import { DiscussionsModule } from './modules/discussions/discussions.module';
 import { BlogModule } from './modules/blog/blog.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -81,7 +80,9 @@ import { LogsModule } from './modules/logs/logs.module';
     RequestsModule,
     ProposalsModule,
     ReviewsModule,
-    MessagesModule,
+    // MessagesModule (чат) вимкнено: інтерфейс його не використовує, а відкритий API дозволяв
+    // писати будь-кому без обмежень. Перед увімкненням: ліміти, валідація подій сокета,
+    // перевірка зв'язку між співрозмовниками (спільний запит/пропозиція).
     DiscussionsModule,
     BlogModule,
     ReportsModule,

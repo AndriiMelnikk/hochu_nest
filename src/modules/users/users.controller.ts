@@ -29,6 +29,7 @@ import { GetRequestSubscriptionsDto } from '../notifications/dto/get-request-sub
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-objectid.pipe';
+import { HOUR, MINUTE, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Users')
 @Controller('users')
@@ -56,6 +57,7 @@ export class UsersController {
     return await this.usersService.findProfilesByAccountId(user.id);
   }
 
+  @RateLimit({ ip: { limit: 10, ttl: HOUR } })
   @Post('profile')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -153,7 +155,10 @@ export class UsersController {
     return this.usersService.getProfileReviews(id);
   }
 
+  @RateLimit({ ip: { limit: 60, ttl: 10 * MINUTE } })
   @Get(':id/contacts')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get profile contacts' })
   @ApiParam({ name: 'id', description: 'Profile ID' })
   @ApiResponse({ status: 200, description: 'Profile contacts' })
@@ -161,6 +166,7 @@ export class UsersController {
     return this.usersService.getProfileContacts(id);
   }
 
+  @RateLimit({ ip: { limit: 30, ttl: HOUR } })
   @Patch(':id/contacts')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -216,6 +222,7 @@ export class UsersController {
     return this.notificationsService.findRequestSubscriptions(id, user.id, query);
   }
 
+  @RateLimit({ ip: { limit: 30, ttl: HOUR } })
   @Post(':id/request-subscriptions')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

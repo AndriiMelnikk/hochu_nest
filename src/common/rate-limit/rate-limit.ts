@@ -13,6 +13,7 @@ export const HOUR = 60 * MINUTE;
 
 type RateLimitRequest = {
   ip?: string;
+  user?: { id?: string };
   body?: { email?: unknown };
   query?: { lang?: unknown };
   headers: Record<string, string | string[] | undefined>;
@@ -31,7 +32,17 @@ function emailOf(req: RateLimitRequest): string {
  */
 export const RATE_LIMIT_OPTIONS: ThrottlerModuleOptions = {
   throttlers: [
-    { name: 'ip', ttl: 15 * MINUTE, limit: 100 },
+    {
+      name: 'ip',
+      ttl: 15 * MINUTE,
+      limit: 100,
+      // Для входу — адреса; там, де користувача вже впізнано, — його акаунт,
+      // щоб сусіди за спільною адресою (мобільний оператор, офіс) не заважали одне одному
+      getTracker: (req) => {
+        const { user, ip } = req as RateLimitRequest;
+        return user?.id ? `account:${user.id}` : (ip ?? '');
+      },
+    },
     {
       name: 'account',
       ttl: 15 * MINUTE,
@@ -66,7 +77,10 @@ export class RateLimitGuard extends ThrottlerGuard {
 
 type Limit = { limit: number; ttl: number };
 
-/** Обмежує частоту запитів до маршруту: з IP і, якщо задано, з IP для конкретного email. */
+/**
+ * Обмежує частоту запитів до маршруту: з IP (або з акаунта, якщо декоратор стоїть вище за
+ * `@UseGuards(JwtAuthGuard)`) і, якщо задано, з IP для конкретного email.
+ */
 export function RateLimit(limits: { ip: Limit; account?: Limit }) {
   const { ip, account } = limits;
   return applyDecorators(

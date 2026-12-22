@@ -20,6 +20,16 @@ async function bootstrap() {
 
   // API стоїть за nginx на тій самій машині: справжня адреса клієнта — у X-Forwarded-For
   app.set('trust proxy', 'loopback');
+  app.disable('x-powered-by');
+  // API віддає лише JSON: забороняємо браузеру вгадувати тип і вбудовувати відповіді у фрейми
+  app.use(
+    (_req: unknown, res: { setHeader(name: string, value: string): void }, next: () => void) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      next();
+    },
+  );
 
   // Журнал запитів: до всіх маршрутів, щоб бачити й 404 від сканерів
   const requestLogging = app.get(RequestLoggingMiddleware);

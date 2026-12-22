@@ -44,11 +44,11 @@ export class UsersService {
   ) {}
 
   async findAccountById(id: string): Promise<AccountDocument | null> {
-    return this.accountModel.findById(id).exec() as Promise<AccountDocument | null>;
+    return this.accountModel.findById(id).exec();
   }
 
   async findProfileById(id: string): Promise<ProfileDocument | null> {
-    return this.profileModel.findById(id).exec() as Promise<ProfileDocument | null>;
+    return this.profileModel.findById(id).exec();
   }
 
   /** Публічні дані за ID акаунта або профілю. Доступно без входу, тож без email і службових полів. */
@@ -146,7 +146,7 @@ export class UsersService {
       isVerified: false,
     });
 
-    return profile as unknown as ProfileDocument;
+    return profile;
   }
 
   async updateMe(accountId: string, profileId: string, updateUserDto: UpdateUserDto) {
@@ -167,12 +167,21 @@ export class UsersService {
     if (updateUserDto.lastName !== undefined) currentProfile.lastName = updateUserDto.lastName;
 
     // Update avatar on the specific profile
-    if (updateUserDto.avatar !== undefined) currentProfile.avatar = updateUserDto.avatar;
+    if (updateUserDto.avatar !== undefined) {
+      // Тут аватар можна лише прибрати: новий ставить POST /upload/avatar, щоб у профіль
+      // не потрапило чуже чи стороннє посилання
+      if (!updateUserDto.avatar) {
+        currentProfile.avatar = null as unknown as string;
+      } else if (updateUserDto.avatar !== currentProfile.avatar) {
+        throw new BadRequestException('Avatar can only be changed by uploading a file');
+      }
+    }
 
     if (updateUserDto.location !== undefined) {
       const profiles = await this.profileModel.find({ accountId: account._id }).exec();
       for (const p of profiles) {
         p.location = updateUserDto.location;
+        if (p._id.equals(currentProfile._id)) p.avatar = currentProfile.avatar;
         if (updateUserDto.name !== undefined) p.name = updateUserDto.name;
         if (updateUserDto.lastName !== undefined) p.lastName = updateUserDto.lastName;
         await p.save();
@@ -196,6 +205,16 @@ export class UsersService {
     };
   }
 
+  /** Ставить аватар, щойно завантажений власником профілю. */
+  async setAvatar(accountId: string, profileId: string, url: string): Promise<void> {
+    const result = await this.profileModel
+      .updateOne({ _id: profileId, accountId: new Types.ObjectId(accountId) }, { avatar: url })
+      .exec();
+    if (result.matchedCount === 0) {
+      throw new NotFoundException('Profile not found');
+    }
+  }
+
   async getProfileStats(profileId: string) {
     const profile = await this.profileModel.findById(profileId).exec();
     if (!profile) {
@@ -213,7 +232,7 @@ export class UsersService {
       ? this.proposalModel
           .countDocuments({
             sellerId: new Types.ObjectId(profileId),
-            status: 'accepted',
+            status: ProposalStatus.ACCEPTED,
           })
           .exec()
       : Promise.resolve(0);
@@ -279,7 +298,7 @@ export class UsersService {
       query.type = dto.role;
     }
 
-    const profileQuery = query as { type?: string };
+    const profileQuery = query as { type?: ProfileType };
     // eslint-disable-next-line
     const results = (await (this.profileModel.find(profileQuery) as any)
       .populate('accountId', 'email')
@@ -334,7 +353,7 @@ export class UsersService {
       hiddenByModeration: { $ne: true },
     };
     if (status) {
-      query.status = status as ProposalStatus;
+      query.status = status;
     }
     const results = await this.proposalModel
       .find(query)

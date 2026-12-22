@@ -7,7 +7,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, Model, Types, FilterQuery } from 'mongoose';
+import { ClientSession, Connection, Model, Types, QueryFilter } from 'mongoose';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
@@ -23,7 +23,11 @@ import { NotificationType } from '../../database/schemas/notification.schema';
 import { ProposalRejectionReason } from './proposals.constants';
 import { GetProposalsByRequestDto } from './dto/get-proposals-by-request.dto';
 import { PaginationResult, PaginationUtil } from '../../common/utils/pagination.util';
-import { HIDDEN_PROPOSAL_FIELDS, HIDDEN_REQUEST_FIELDS } from '../../common/utils/public-fields';
+import {
+  HIDDEN_PROPOSAL_FIELDS,
+  HIDDEN_REQUEST_FIELDS,
+  UNMODERATED_REQUEST_STATUSES,
+} from '../../common/utils/public-fields';
 
 const PUBLIC_SELLER_FIELDS = 'name lastName avatar rating location memberSince completedDeals xp';
 
@@ -101,6 +105,8 @@ export class ProposalsService {
       );
     }
 
+    await this.uploadService.assertKnownUrls(createProposalDto.images);
+
     const proposal = new this.proposalModel({
       ...createProposalDto,
       requestId: new Types.ObjectId(requestId),
@@ -108,7 +114,17 @@ export class ProposalsService {
       status: ProposalStatus.PENDING,
     });
 
-    await proposal.save();
+    try {
+      await proposal.save();
+    } catch (error) {
+      // Два одночасні запити: другий відхиляє унікальний індекс (запит + продавець)
+      if ((error as { code?: number }).code === 11000) {
+        throw new BadRequestException(
+          this.i18n.t('common.proposals.already_proposed', { lang: I18nContext.current()?.lang }),
+        );
+      }
+      throw error;
+    }
 
     if (createProposalDto.images && createProposalDto.images.length > 0) {
       await this.uploadService.confirmUploads(createProposalDto.images, proposal._id.toString());
@@ -155,7 +171,7 @@ export class ProposalsService {
     const pageSize = PaginationUtil.normalizePageSize(dto.pageSize);
     const skip = PaginationUtil.getSkip(page, pageSize);
 
-    const query: FilterQuery<ProposalDocument> = {
+    const query: QueryFilter<ProposalDocument> = {
       requestId: new Types.ObjectId(requestId),
       hiddenByModeration: { $ne: true },
     };
@@ -284,6 +300,26 @@ export class ProposalsService {
     if (!proposal || (hidden && this.sellerIdOf(proposal) !== viewerProfileId)) {
       throw new NotFoundException(this.t('proposals.proposal_not_found', { id }));
     }
+
+    // Запит після редагування знову на модерації: його новий текст стороннім не показуємо
+    const request = proposal.requestId as unknown as {
+      _id: Types.ObjectId;
+      status?: RequestStatus;
+      buyerId?: Types.ObjectId;
+    } | null;
+    if (
+      request?.status &&
+      UNMODERATED_REQUEST_STATUSES.includes(request.status) &&
+      request.buyerId?.toString() !== viewerProfileId
+    ) {
+      const result = proposal.toObject();
+      (result as { requestId: unknown }).requestId = {
+        _id: request._id,
+        status: request.status,
+        buyerId: request.buyerId,
+      };
+      return result;
+    }
     return proposal;
   }
 
@@ -311,6 +347,8 @@ export class ProposalsService {
     }
 
     // Calculate changes
+    await this.uploadService.assertKnownUrls(updateProposalDto.images, proposal.images || []);
+
     const changes: Array<{ field: string; oldValue: any; newValue: any }> = [];
 
     if (updateProposalDto.price !== undefined && updateProposalDto.price !== proposal.price) {
@@ -430,7 +468,13 @@ export class ProposalsService {
       );
     }
 
-    await this.proposalModel.updateOne({ _id: id }, { status: ProposalStatus.WITHDRAWN });
+    const withdrawn = await this.proposalModel.updateOne(
+      { _id: id, status: ProposalStatus.PENDING },
+      { status: ProposalStatus.WITHDRAWN },
+    );
+    if (withdrawn.modifiedCount !== 1) {
+      throw new ConflictException(this.t('proposals.proposal_not_pending'));
+    }
     await this.requestModel
       .updateOne({ _id: request._id }, { $inc: { proposalsCount: -1, pendingProposalsCount: -1 } })
       .exec();

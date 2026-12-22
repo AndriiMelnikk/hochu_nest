@@ -20,7 +20,10 @@ function build(opts: { updated?: Doc | null; exists?: boolean } = {}) {
     })),
   };
   const notifications = { dispatch: jest.fn().mockResolvedValue(undefined) };
-  const requestsService = { notifySellersAboutNewRequest: jest.fn().mockResolvedValue(undefined) };
+  const requestsService = {
+    notifySellersAboutNewRequest: jest.fn().mockResolvedValue(undefined),
+    rewardFirstApproval: jest.fn().mockResolvedValue(undefined),
+  };
   const svc = new AdminService(
     {} as never,
     profileModel as never,
@@ -51,6 +54,8 @@ describe('AdminService moderation', () => {
       expect.objectContaining({ type: 'request_approved' }),
     );
     expect(requestsService.notifySellersAboutNewRequest).toHaveBeenCalledWith(doc);
+    // Досвід за запит — лише після першого схвалення, а не за саме створення
+    expect(requestsService.rewardFirstApproval).toHaveBeenCalledWith(doc);
   });
 
   it('approve: 404 when missing, 409 when already in a final status', async () => {
@@ -71,6 +76,7 @@ describe('AdminService moderation', () => {
     await svc.approveRequest('r1', 'admin');
     expect(notifications.dispatch).toHaveBeenCalled();
     expect(requestsService.notifySellersAboutNewRequest).not.toHaveBeenCalled();
+    expect(requestsService.rewardFirstApproval).not.toHaveBeenCalled();
   });
 
   it('reject: requires a reason and stores it, notifying the author with it', async () => {

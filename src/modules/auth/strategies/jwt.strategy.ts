@@ -5,7 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Account, AccountDocument } from '../../../database/schemas/account.schema';
-import { Profile, ProfileDocument } from '../../../database/schemas/profile.schema';
+import { Profile, ProfileDocument, ProfileType } from '../../../database/schemas/profile.schema';
 
 export interface JwtPayload {
   sub: string;
@@ -48,7 +48,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       profileId = new Types.ObjectId(payload.profileId);
     } else {
       const buyerProfile = await this.profileModel
-        .findOne({ accountId: account._id, type: 'buyer' })
+        .findOne({ accountId: account._id, type: ProfileType.BUYER })
         .exec();
       if (buyerProfile) {
         profileId = buyerProfile._id;

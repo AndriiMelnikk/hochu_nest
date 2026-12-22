@@ -1,5 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString, IsNumber, IsEnum, Min, Max } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsNumber,
+  IsEnum,
+  Matches,
+  MaxLength,
+  Min,
+  Max,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { RequestStatus } from '../../../database/schemas/request.schema';
 
@@ -7,16 +16,19 @@ export class GetRequestsDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   category?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   search?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   location?: string;
 
   @ApiProperty({ required: false })
@@ -54,5 +66,7 @@ export class GetRequestsDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
+  // Лише поля, за якими справді сортує інтерфейс: довільне поле — це повний перебір колекції
+  @Matches(/^-?(createdAt|budgetMin|budgetMax|views|proposalsCount|urgency)$/)
   sort?: string;
 }

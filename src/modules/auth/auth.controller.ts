@@ -1,18 +1,5 @@
-import {
-  Controller,
-  Post,
-  Get,
-  Body,
-  HttpCode,
-  HttpStatus,
-  UseGuards,
-  Patch,
-  Req,
-  Res,
-} from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, UseGuards, Patch } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiBearerAuth } from '@nestjs/swagger';
-import { ConfigService } from '@nestjs/config';
-import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -24,18 +11,14 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { GoogleAuthGuard } from '../../common/guards/google-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { GoogleUser } from './strategies/google.strategy';
+import { LogoutDto } from './dto/logout.dto';
 import { HOUR, MINUTE, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly configService: ConfigService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   @Post('register')
   @RateLimit({ ip: { limit: 10, ttl: HOUR } })
@@ -60,6 +43,7 @@ export class AuthController {
   }
 
   @Post('google')
+  @RateLimit({ ip: { limit: 30, ttl: 15 * MINUTE } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Login or register with Google ID token (Auth.js / Next.js frontend)',
@@ -75,42 +59,6 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid Google token' })
   googleTokenLogin(@Body() googleTokenDto: GoogleTokenDto): Promise<AuthResponseDto> {
     return this.authService.googleTokenLogin(googleTokenDto.token);
-  }
-
-  @Get('google')
-  @UseGuards(GoogleAuthGuard)
-  @ApiOperation({
-    summary: 'Initiate Google OAuth redirect flow',
-    description: 'Redirects the user to Google for authentication (alternative to ID token flow).',
-  })
-  @ApiResponse({ status: 302, description: 'Redirect to Google OAuth' })
-  googleAuthRedirect(): void {
-    // Passport handles the redirect via GoogleAuthGuard
-  }
-
-  @Get('google/callback')
-  @UseGuards(GoogleAuthGuard)
-  @ApiOperation({
-    summary: 'Google OAuth callback (redirect flow)',
-    description:
-      'Handles Google redirect, issues platform JWT tokens, and redirects to the frontend with tokens in the URL hash.',
-  })
-  @ApiResponse({ status: 302, description: 'Redirect to frontend with tokens' })
-  async googleAuthCallback(
-    @Req() req: Request & { user: GoogleUser },
-    @Res() res: Response,
-  ): Promise<void> {
-    const authResponse = await this.authService.googleLogin(req.user);
-    const frontendUrl =
-      this.configService.get<string>('app.frontendUrl') ?? 'http://localhost:3000';
-
-    const hash = new URLSearchParams({
-      access_token: authResponse.access_token,
-      refresh_token: authResponse.refresh_token,
-      currentProfileId: authResponse.currentProfileId,
-    }).toString();
-
-    res.redirect(`${frontendUrl}/auth/google/callback#${hash}`);
   }
 
   @Post('switch-profile')
@@ -130,6 +78,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @RateLimit({ ip: { limit: 120, ttl: 15 * MINUTE } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Refresh access token' })
   @ApiBody({ type: RefreshTokenDto })
@@ -145,11 +94,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Logout' })
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
-  async logout(@CurrentUser() user: { id: string }, @Body() body: { refresh_token?: string }) {
+  async logout(@CurrentUser() user: { id: string }, @Body() body: LogoutDto) {
     return this.authService.logout(user.id, body.refresh_token);
   }
 
   @Patch('change-password')
+  @RateLimit({ ip: { limit: 10, ttl: HOUR } })
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
@@ -158,10 +108,10 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Password changed successfully' })
   @ApiResponse({ status: 401, description: 'Invalid old password' })
   async changePassword(
-    @CurrentUser() user: { id: string },
+    @CurrentUser() user: { id: string; profileId: string },
     @Body() changePasswordDto: ChangePasswordDto,
   ) {
-    return this.authService.changePassword(user.id, changePasswordDto);
+    return this.authService.changePassword(user.id, changePasswordDto, user.profileId);
   }
 
   @Post('forgot-password')

@@ -27,7 +27,7 @@ function setup(status: RequestStatus) {
     {} as never,
     {} as never,
     { t: (key: string) => key } as never,
-    { confirmUploads: jest.fn(), deleteFile: jest.fn() } as never,
+    { confirmUploads: jest.fn(), deleteFile: jest.fn(), assertKnownUrls: jest.fn() } as never,
     {} as never,
   );
   jest.spyOn(service, 'findOne').mockResolvedValue(doc as never);

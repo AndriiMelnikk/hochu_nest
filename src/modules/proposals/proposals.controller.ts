@@ -14,12 +14,14 @@ import { Proposal } from '../../database/schemas/proposal.schema';
 import { ProposalRejectionReason } from './proposals.constants';
 import { GetProposalsByRequestDto } from './dto/get-proposals-by-request.dto';
 import { PaginationResult } from '../../common/utils/pagination.util';
+import { HOUR, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Proposals')
 @Controller('proposals')
 export class ProposalsController {
   constructor(private readonly proposalsService: ProposalsService) {}
 
+  @RateLimit({ ip: { limit: 40, ttl: HOUR } })
   @Post('requests/:requestId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('seller', 'admin', 'buyer')
@@ -72,6 +74,7 @@ export class ProposalsController {
     return this.proposalsService.getPublic(id, viewer?.profileId);
   }
 
+  @RateLimit({ ip: { limit: 60, ttl: HOUR } })
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

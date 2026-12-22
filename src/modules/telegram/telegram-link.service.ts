@@ -114,7 +114,7 @@ export class TelegramLinkService {
       .findByIdAndUpdate(
         consumed.accountId,
         { telegram: { chatId, username: chat.username ?? null, linkedAt: new Date() } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
   }

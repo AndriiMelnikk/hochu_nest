@@ -13,7 +13,7 @@ function setup() {
     resetPasswordToken: 'RESET_TOKEN',
     resetPasswordExpires: new Date(Date.now() + 60_000),
   });
-  const save = jest.spyOn(account, 'save').mockResolvedValue(account as never);
+  const save = jest.spyOn(account, 'save').mockResolvedValue(account);
 
   const found: any = { select: jest.fn(() => found), exec: () => Promise.resolve(account) };
   const accountModel = { findById: () => found, findOne: jest.fn(() => found) };
@@ -21,7 +21,9 @@ function setup() {
     findOne: () => ({ exec: () => Promise.resolve({ _id: account._id }) }),
     find: () => ({ lean: () => ({ exec: () => Promise.resolve([]) }) }),
   };
+  const revokeSessions = jest.fn(() => ({ exec: () => Promise.resolve() }));
   class RefreshTokenModel {
+    static deleteMany = revokeSessions;
     save = () => Promise.resolve();
   }
   const service = new AuthService(
@@ -33,7 +35,7 @@ function setup() {
     { t: (key: string) => key } as never,
     {} as never,
   );
-  return { service, account, accountModel, save, id: String(account._id) };
+  return { service, account, accountModel, save, revokeSessions, id: String(account._id) };
 }
 
 describe('AuthService: приватність акаунта', () => {
@@ -48,8 +50,11 @@ describe('AuthService: приватність акаунта', () => {
   });
 
   it('скидання пароля працює й робить токен одноразовим', async () => {
-    const { service, account, accountModel, save } = setup();
+    const { service, account, accountModel, save, revokeSessions } = setup();
     await service.resetPassword({ token: 'RESET_TOKEN', newPassword: 'new-password-1' });
+
+    // Старі сесії (зокрема вкрадені) після скидання пароля не діють
+    expect(revokeSessions).toHaveBeenCalledWith({ accountId: account._id });
 
     expect(accountModel.findOne).toHaveBeenCalledWith(
       expect.objectContaining({ resetPasswordToken: 'RESET_TOKEN' }),

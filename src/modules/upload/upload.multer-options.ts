@@ -13,6 +13,15 @@ const MIME_TO_EXT: Record<string, string> = {
 
 const GENERIC_MIME_TYPES = new Set(['application/octet-stream', 'binary/octet-stream']);
 
+/** Content-Type, з яким файл віддається зі сховища: за вмістом, а не за словами клієнта. */
+export const EXT_TO_MIME: Record<string, string> = {
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
 export function detectImageExtensionFromBuffer(buffer: Buffer | undefined): string | null {
   if (!buffer || buffer.length < 12) {
     return null;

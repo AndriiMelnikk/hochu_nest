@@ -17,7 +17,8 @@ export class UpdateUserDto {
   @ApiProperty({ example: 'https://example.com/avatar.jpg', required: false })
   @IsString()
   @IsOptional()
-  avatar?: string;
+  @MaxLength(2048)
+  avatar?: string | null;
 
   @ApiProperty({ example: 'Kyiv, Ukraine', required: false })
   @IsString()

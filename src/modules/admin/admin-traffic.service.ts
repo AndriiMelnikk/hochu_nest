@@ -151,7 +151,7 @@ export class AdminTrafficService {
         ],
       }),
       this.post<GaReport>('runRealtimeReport', { metrics: [{ name: 'activeUsers' }] }).catch(
-        () => ({}) as GaReport,
+        (): GaReport => ({}),
       ),
     ]);
 

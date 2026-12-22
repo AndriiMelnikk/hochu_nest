@@ -12,7 +12,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { R2StorageService } from './storage/r2-storage.service';
 import { UploadType } from './dto/upload.dto';
 import { Upload, UploadDocument, UploadStatus } from '../../database/schemas/upload.schema';
-import { resolveFileExtension } from './upload.multer-options';
+import { EXT_TO_MIME, detectImageExtensionFromBuffer } from './upload.multer-options';
 
 @Injectable()
 export class UploadService {
@@ -64,7 +64,8 @@ export class UploadService {
     }
 
     // Validate file type: filename -> MIME -> magic bytes (common for iOS screenshots without extension)
-    const fileExtension = resolveFileExtension(file.originalname, file.mimetype, file.buffer);
+    // Тип визначаємо лише за вмістом: ім'я та Content-Type задає клієнт і може їх підробити
+    const fileExtension = detectImageExtensionFromBuffer(file.buffer);
     if (!fileExtension) {
       this.logger.warn(
         `Upload rejected: unknown file type (user=${userId}, name="${file.originalname}", mime="${file.mimetype}", size=${file.size}, header=${file.buffer.subarray(0, 12).toString('hex')})`,
@@ -97,6 +98,8 @@ export class UploadService {
       folder = `${type}s/${year}/${month}/${userId}`;
     }
 
+    file.mimetype = EXT_TO_MIME[fileExtension] ?? 'application/octet-stream';
+
     const { url, key } = await this.r2StorageService.upload(file, filename, folder);
 
     // Save to database
@@ -118,7 +121,7 @@ export class UploadService {
     if (!urls || urls.length === 0) return;
 
     await this.uploadModel.updateMany(
-      { url: { $in: urls } },
+      { url: { $in: urls }, status: UploadStatus.PENDING },
       {
         $set: {
           status: UploadStatus.CONFIRMED,
@@ -138,11 +141,17 @@ export class UploadService {
     await this.uploadModel.deleteOne({ _id: upload._id });
   }
 
-  async deleteByUrl(url: string): Promise<void> {
-    const upload = await this.uploadModel.findOne({ url });
-    if (upload) {
-      await this.r2StorageService.delete(upload.key);
-      await this.uploadModel.deleteOne({ _id: upload._id });
+  /**
+   * Зображення запиту чи пропозиції мають бути завантажені через наш API.
+   * `alreadyAttached` — посилання, що вже були в сутності (їх не перевіряємо повторно).
+   */
+  async assertKnownUrls(urls: string[] | undefined, alreadyAttached: string[] = []): Promise<void> {
+    const fresh = [...new Set(urls ?? [])].filter((url) => !alreadyAttached.includes(url));
+    if (fresh.length === 0) return;
+
+    const known = await this.uploadModel.countDocuments({ url: { $in: fresh } }).exec();
+    if (known !== fresh.length) {
+      throw new BadRequestException('Images must be uploaded through the upload endpoint');
     }
   }
 

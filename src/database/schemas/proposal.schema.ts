@@ -100,6 +100,8 @@ export class Proposal {
 export const ProposalSchema = SchemaFactory.createForClass(Proposal);
 
 // Indexes
+// Одна пропозиція від продавця на запит — навіть за двох одночасних запитів
+ProposalSchema.index({ requestId: 1, sellerId: 1 }, { unique: true });
 ProposalSchema.index({ requestId: 1 });
 ProposalSchema.index({ sellerId: 1 });
 ProposalSchema.index({ status: 1 });

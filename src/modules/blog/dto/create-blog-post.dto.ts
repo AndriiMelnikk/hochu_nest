@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, IsBoolean } from 'class-validator';
 
 export class CreateBlogPostDto {
@@ -37,3 +37,5 @@ export class CreateBlogPostDto {
   @IsOptional()
   published?: boolean;
 }
+
+export class UpdateBlogPostDto extends PartialType(CreateBlogPostDto) {}

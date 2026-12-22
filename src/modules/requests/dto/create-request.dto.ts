@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -33,13 +34,14 @@ export class CreateRequestDto {
   description: string;
 
   @ApiProperty({ example: 'Design', description: 'Category' })
-  @IsString()
+  @IsMongoId()
   @IsNotEmpty()
   category: string;
 
   @ApiProperty({ example: 1000, description: 'Minimum budget', required: false })
   @IsOptional()
   @IsNumber()
+  @Min(0)
   @Max(100000000)
   budgetMin?: number;
 
@@ -61,6 +63,7 @@ export class CreateRequestDto {
   })
   @IsNumber()
   @Min(1)
+  @Max(4)
   @IsNotEmpty()
   urgency: number;
 

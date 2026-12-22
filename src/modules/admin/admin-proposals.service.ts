@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types, isValidObjectId } from 'mongoose';
+import { QueryFilter, Model, Types, isValidObjectId } from 'mongoose';
 import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
 import { Request, RequestDocument } from '../../database/schemas/request.schema';
 import { Report, ReportDocument, ReportStatus } from '../../database/schemas/report.schema';
@@ -100,7 +100,7 @@ export class AdminProposalsService {
   async list(dto: ListModerationProposalsDto) {
     const { page, pageSize, skip } = normalizePaging(dto);
     const status = dto.status ?? 'visible';
-    const query: FilterQuery<ProposalDocument> = {};
+    const query: QueryFilter<ProposalDocument> = {};
     if (status === 'visible') query.hiddenByModeration = { $ne: true };
     if (status === 'hidden') query.hiddenByModeration = true;
     const q = dto.q?.trim();
@@ -165,7 +165,7 @@ export class AdminProposalsService {
           },
           $push: { moderationLog: { action: 'hidden', reason: trimmed, by, at: now } },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
     if (!proposal) await this.throwStateError(id);
@@ -183,7 +183,7 @@ export class AdminProposalsService {
           $unset: { moderationReason: '' },
           $push: { moderationLog: { action: 'restored', by, at: now } },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
     if (!proposal) await this.throwStateError(id);

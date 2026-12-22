@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, FilterQuery } from 'mongoose';
+import { Model, QueryFilter } from 'mongoose';
 import { BlogPost, BlogPostDocument } from '../../database/schemas/blog-post.schema';
 import { CreateBlogPostDto } from './dto/create-blog-post.dto';
 import { PaginationUtil } from '../../common/utils/pagination.util';
@@ -27,7 +27,7 @@ export class BlogService {
     const normalizedPageSize = PaginationUtil.normalizePageSize(pageSize);
     const skip = PaginationUtil.getSkip(normalizedPage, normalizedPageSize);
 
-    const query: FilterQuery<BlogPostDocument> = { published: true };
+    const query: QueryFilter<BlogPostDocument> = { published: true };
     if (category) {
       query.category = category;
     }

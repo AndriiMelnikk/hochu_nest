@@ -22,12 +22,14 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-objectid.pipe';
 import { Request } from '../../database/schemas/request.schema';
 import { PaginationResult } from '../../common/utils/pagination.util';
+import { HOUR, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Requests')
 @Controller('requests')
 export class RequestsController {
   constructor(private readonly requestsService: RequestsService) {}
 
+  @RateLimit({ ip: { limit: 20, ttl: HOUR } })
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('buyer', 'admin')
@@ -77,6 +79,7 @@ export class RequestsController {
     return request;
   }
 
+  @RateLimit({ ip: { limit: 60, ttl: HOUR } })
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

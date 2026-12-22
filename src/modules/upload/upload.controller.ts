@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   Body,
+  NotFoundException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Request } from 'express';
@@ -25,6 +26,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { UploadType } from './dto/upload.dto';
 import { RequestUser } from '../auth/strategies/jwt.strategy';
 import { UsersService } from '../users/users.service';
+import { HOUR, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Upload')
 @Controller('upload')
@@ -36,6 +38,7 @@ export class UploadController {
     private readonly usersService: UsersService,
   ) {}
 
+  @RateLimit({ ip: { limit: 20, ttl: HOUR } })
   @Post('avatar')
   @UseInterceptors(FileInterceptor('file'))
   @ApiOperation({ summary: 'Upload avatar image' })
@@ -74,22 +77,25 @@ export class UploadController {
     const result = await this.uploadService.uploadFile(file, userId, UploadType.AVATAR);
 
     // Update profile avatar link
-    await this.usersService.updateMe(userId, targetProfileId, { avatar: result.url });
+    await this.usersService.setAvatar(userId, targetProfileId, result.url);
     await this.uploadService.confirmUploads([result.url], targetProfileId);
 
     // Delete old avatar if it existed
     if (oldAvatarUrl) {
       try {
-        await this.uploadService.deleteByUrl(oldAvatarUrl);
+        // Лише власний файл: чужий (або аватар із Google) не чіпаємо
+        await this.uploadService.deleteFile(oldAvatarUrl, userId);
       } catch (error) {
-        // We don't want to fail the request if deletion of the old file fails
-        console.error(`Failed to delete old avatar ${oldAvatarUrl}:`, error);
+        if (!(error instanceof NotFoundException)) {
+          console.error(`Failed to delete old avatar ${oldAvatarUrl}:`, error);
+        }
       }
     }
 
     return result;
   }
 
+  @RateLimit({ ip: { limit: 60, ttl: HOUR } })
   @Post('post')
   @UseInterceptors(FileInterceptor('file'))
   @ApiOperation({ summary: 'Upload post image' })
@@ -116,6 +122,7 @@ export class UploadController {
     return this.uploadService.uploadFile(file, userId, UploadType.POST);
   }
 
+  @RateLimit({ ip: { limit: 60, ttl: HOUR } })
   @Post('photo')
   @UseInterceptors(FileInterceptor('file'))
   @ApiOperation({ summary: 'Upload general photo' })

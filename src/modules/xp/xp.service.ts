@@ -16,7 +16,7 @@ export class XpService {
 
   async awardXp(profileId: string, amount: number): Promise<ProfileDocument> {
     const updatedProfile = await this.profileModel
-      .findByIdAndUpdate(profileId, { $inc: { xp: amount } }, { new: true })
+      .findByIdAndUpdate(profileId, { $inc: { xp: amount } }, { returnDocument: 'after' })
       .exec();
 
     return updatedProfile as unknown as ProfileDocument;

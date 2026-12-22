@@ -59,7 +59,7 @@ describeWithDb('Deals on a real MongoDB', () => {
       { checkAndUnlockAchievements: jest.fn().mockResolvedValue(undefined) } as never,
       notifications as never,
       i18n as never,
-      {} as never,
+      { assertKnownUrls: jest.fn(), confirmUploads: jest.fn() } as never,
     );
   });
 

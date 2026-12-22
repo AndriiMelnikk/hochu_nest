@@ -184,6 +184,6 @@ export class NotificationDispatcher {
     });
 
     await notification.save();
-    return notification as unknown as NotificationDocument;
+    return notification;
   }
 }

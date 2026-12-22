@@ -3,9 +3,11 @@ import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsMongoId,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -28,19 +30,22 @@ export class UpdateRequestDto {
   description?: string;
 
   @ApiProperty({ required: false })
-  @IsString()
+  @IsMongoId()
   @IsOptional()
   category?: string;
 
   @ApiProperty({ required: false })
   @IsNumber()
   @IsOptional()
+  @Min(0)
+  @Max(100000000)
   budgetMin?: number;
 
   @ApiProperty({ required: false })
   @IsNumber()
   @IsOptional()
   @Min(0)
+  @Max(100000000)
   budgetMax?: number;
 
   @ApiProperty({ required: false })
@@ -52,6 +57,8 @@ export class UpdateRequestDto {
   @ApiProperty({ required: false, example: 1, description: 'Urgency level' })
   @IsNumber()
   @IsOptional()
+  @Min(1)
+  @Max(4)
   urgency?: number;
 
   @ApiProperty({

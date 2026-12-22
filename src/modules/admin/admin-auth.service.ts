@@ -102,7 +102,11 @@ export class AdminAuthService {
   private async registerFailure(user: AdminUserDocument, now: Date) {
     // Атомарний інкремент; при досягненні ліміту — блокуємо і обнуляємо лічильник
     const updated = await this.users
-      .findOneAndUpdate({ _id: user._id }, { $inc: { failedAttempts: 1 } }, { new: true })
+      .findOneAndUpdate(
+        { _id: user._id },
+        { $inc: { failedAttempts: 1 } },
+        { returnDocument: 'after' },
+      )
       .exec();
     if (updated && updated.failedAttempts >= MAX_FAILED_ATTEMPTS) {
       await this.users

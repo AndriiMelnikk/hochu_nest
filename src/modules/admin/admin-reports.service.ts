@@ -1,11 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { Account, AccountDocument } from '../../database/schemas/account.schema';
 import { Profile, ProfileDocument } from '../../database/schemas/profile.schema';
 import { Request, RequestDocument } from '../../database/schemas/request.schema';
 import { Proposal, ProposalDocument } from '../../database/schemas/proposal.schema';
-import { Report, ReportDocument, ReportStatus } from '../../database/schemas/report.schema';
+import {
+  Report,
+  ReportDocument,
+  ReportStatus,
+  ReportTargetType,
+} from '../../database/schemas/report.schema';
 import { normalizePaging, type ListReportsDto } from './dto/moderation.dto';
 
 interface ReportLean {
@@ -47,11 +52,12 @@ export class AdminReportsService {
   async list(dto: ListReportsDto) {
     const { page, pageSize, skip } = normalizePaging(dto);
     const status = dto.status ?? 'pending';
-    const query: FilterQuery<ReportDocument> = {};
+    const query: QueryFilter<ReportDocument> = {};
     if (status === 'resolved')
       query.status = { $in: [ReportStatus.RESOLVED, ReportStatus.REVIEWED] };
-    else if (status !== 'all') query.status = status;
-    if (dto.targetType && dto.targetType !== 'all') query.targetType = dto.targetType;
+    else if (status !== 'all') query.status = status as ReportStatus;
+    if (dto.targetType && dto.targetType !== 'all')
+      query.targetType = dto.targetType as ReportTargetType;
 
     const [items, count, grouped] = await Promise.all([
       this.reports

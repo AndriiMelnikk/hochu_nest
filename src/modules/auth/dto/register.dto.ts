@@ -32,7 +32,8 @@ export class RegisterDto {
   @ApiProperty({ example: 'password123', description: 'User password' })
   @IsString()
   @IsNotEmpty()
-  @MinLength(6)
+  @MinLength(8)
+  @MaxLength(128)
   password: string;
 
   @ApiPropertyOptional({

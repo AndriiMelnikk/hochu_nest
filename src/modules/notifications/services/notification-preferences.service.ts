@@ -67,7 +67,7 @@ export class NotificationPreferencesService {
       );
     }
 
-    return profile as unknown as ProfileDocument;
+    return profile;
   }
 
   /**
@@ -122,12 +122,12 @@ export class NotificationPreferencesService {
           categories: newRequestsPatch.categories
             ? newRequestsPatch.categories.map((id) => new Types.ObjectId(id))
             : existing.categories,
-        } as NewRequestsPreference;
+        };
       } else {
         updated[key] = {
           ...updated[key],
           ...patch,
-        } as CategoryPreference;
+        };
       }
     }
 

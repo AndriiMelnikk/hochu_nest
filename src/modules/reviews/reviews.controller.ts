@@ -6,12 +6,14 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-objectid.pipe';
 import { GetReviewsQueryDto } from './dto/get-reviews-query.dto';
+import { HOUR, RateLimit } from '../../common/rate-limit/rate-limit';
 
 @ApiTags('Reviews')
 @Controller('reviews')
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
+  @RateLimit({ ip: { limit: 20, ttl: HOUR } })
   @Post()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()

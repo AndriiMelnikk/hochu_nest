@@ -10,6 +10,17 @@ export class ReportsService {
   constructor(@InjectModel(Report.name) private reportModel: Model<ReportDocument>) {}
 
   async create(createReportDto: CreateReportDto, reporterId: string) {
+    // Одна відкрита скарга від людини на одну річ: повтори не засмічують чергу модераторів
+    const existing = await this.reportModel
+      .findOne({
+        reporterId: new Types.ObjectId(reporterId),
+        targetType: createReportDto.targetType,
+        targetId: new Types.ObjectId(createReportDto.targetId),
+        status: ReportStatus.PENDING,
+      })
+      .exec();
+    if (existing) return existing;
+
     const report = new this.reportModel({
       reporterId: new Types.ObjectId(reporterId),
       targetType: createReportDto.targetType,

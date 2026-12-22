@@ -1,7 +1,8 @@
 import { Controller, Post, Body, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
-import { CreateReportDto } from './dto/create-report.dto';
+import { ReportBodyDto } from './dto/create-report.dto';
+import { HOUR, RateLimit } from '../../common/rate-limit/rate-limit';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ParseObjectIdPipe } from '../../common/pipes/parse-objectid.pipe';
@@ -12,13 +13,14 @@ import { ReportTargetType } from '../../database/schemas/report.schema';
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
+  @RateLimit({ ip: { limit: 10, ttl: HOUR } })
   @Post('requests/:id/report')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Report request' })
   async reportRequest(
     @Param('id', ParseObjectIdPipe) id: string,
-    @Body() createReportDto: Omit<CreateReportDto, 'targetType' | 'targetId'>,
+    @Body() createReportDto: ReportBodyDto,
     @CurrentUser() user: { id: string },
   ) {
     return this.reportsService.create(
@@ -31,13 +33,14 @@ export class ReportsController {
     );
   }
 
+  @RateLimit({ ip: { limit: 10, ttl: HOUR } })
   @Post('proposals/:id/report')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Report proposal' })
   async reportProposal(
     @Param('id', ParseObjectIdPipe) id: string,
-    @Body() createReportDto: Omit<CreateReportDto, 'targetType' | 'targetId'>,
+    @Body() createReportDto: ReportBodyDto,
     @CurrentUser() user: { id: string },
   ) {
     return this.reportsService.create(

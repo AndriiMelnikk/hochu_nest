@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { type FilterQuery, Model, type PipelineStage, Types } from 'mongoose';
+import { type QueryFilter, Model, type PipelineStage, Types } from 'mongoose';
 import { RequestLog, RequestLogDocument } from '../../database/schemas/request-log.schema';
 import { ErrorLog, ErrorLogDocument } from '../../database/schemas/error-log.schema';
 import { SecurityEvent, SecurityEventDocument } from '../../database/schemas/security-event.schema';
@@ -469,11 +469,11 @@ export class AdminLogsService {
   async listRequests(dto: ListRequestLogsDto) {
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 50;
-    const filter: FilterQuery<RequestLog> = { ts: { $gte: this.window(dto.range ?? '24h').from } };
+    const filter: QueryFilter<RequestLog> = { ts: { $gte: this.window(dto.range ?? '24h').from } };
     if (dto.ip) filter.ip = dto.ip;
     if (dto.accountId) filter.accountId = new Types.ObjectId(dto.accountId);
     if (dto.method) filter.method = dto.method;
-    if (dto.kind) filter.kind = dto.kind;
+    if (dto.kind) filter.kind = dto.kind as RequestLog['kind'];
     if (dto.minMs) filter.durationMs = { $gte: dto.minMs };
     if (dto.status) {
       const base = Number(dto.status[0]) * 100;
@@ -513,7 +513,7 @@ export class AdminLogsService {
   /** Помилки, згруповані за відбитком: скільки разів, коли, де, кого зачепило. */
   async errorGroups(dto: ListErrorGroupsDto & { limit?: number }) {
     const w = this.window(dto.range ?? '7d');
-    const match: FilterQuery<ErrorLog> = { ts: { $gte: w.from } };
+    const match: QueryFilter<ErrorLog> = { ts: { $gte: w.from } };
     if (dto.source) match.source = dto.source;
     if (dto.level) match.level = dto.level;
     if (dto.q) match.message = new RegExp(escapeRegex(dto.q.trim()), 'i');
@@ -618,7 +618,7 @@ export class AdminLogsService {
     const page = dto.page ?? 1;
     const limit = dto.limit ?? 50;
     const since = { ts: { $gte: this.window(dto.range ?? '7d').from } };
-    const filter: FilterQuery<SecurityEvent> = { ...since };
+    const filter: QueryFilter<SecurityEvent> = { ...since };
     if (dto.type) filter.type = dto.type;
     if (dto.ip) filter.ip = dto.ip;
     if (dto.q) {
@@ -661,7 +661,7 @@ export class AdminLogsService {
     const range = dto.range ?? '14d';
     const w = this.window(range);
     const accountId = dto.accountId ? new Types.ObjectId(dto.accountId) : undefined;
-    const who: FilterQuery<RequestLog> = dto.ip ? { ip: dto.ip } : { accountId };
+    const who: QueryFilter<RequestLog> = dto.ip ? { ip: dto.ip } : { accountId };
     const match = { ...who, ts: { $gte: w.from } };
 
     const account = accountId
@@ -691,10 +691,10 @@ export class AdminLogsService {
           >()
       : [];
 
-    const securityFilter: FilterQuery<SecurityEvent> = dto.ip
+    const securityFilter: QueryFilter<SecurityEvent> = dto.ip
       ? { ip: dto.ip }
       : { $or: [{ accountId }, ...(account?.email ? [{ email: account.email }] : [])] };
-    const errorFilter: FilterQuery<ErrorLog> = dto.ip ? { ip: dto.ip } : { accountId };
+    const errorFilter: QueryFilter<ErrorLog> = dto.ip ? { ip: dto.ip } : { accountId };
 
     const [[facet], recent, security, errorRows] = await Promise.all([
       this.requests.aggregate<ActorFacet>([

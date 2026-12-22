@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../common/utils/regex.util';
 import {
   Injectable,
   NotFoundException,
@@ -5,7 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types, FilterQuery } from 'mongoose';
+import { Model, Types, QueryFilter } from 'mongoose';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import { Request, RequestDocument, RequestStatus } from '../../database/schemas/request.schema';
 import { Proposal, ProposalDocument, ProposalStatus } from '../../database/schemas/proposal.schema';
@@ -103,6 +104,8 @@ export class RequestsService {
       );
     }
 
+    await this.uploadService.assertKnownUrls(createRequestDto.images);
+
     const request = new this.requestModel({
       ...createRequestDto,
       buyerId: new Types.ObjectId(buyerProfileId),
@@ -116,12 +119,19 @@ export class RequestsService {
       await this.uploadService.confirmUploads(createRequestDto.images, request._id.toString());
     }
 
-    await this.xpService.awardXp(buyerProfileId, 10);
-    await this.achievementsService.checkAndUnlockAchievements(buyerProfileId);
+    // Досвід за запит нараховується після першого схвалення модератором (rewardFirstApproval),
+    // а не тут: інакше його можна накрутити, створюючи й видаляючи запити
 
     // Продавців сповіщаємо після схвалення (AdminService.approveRequest), а не при створенні
 
     return request;
+  }
+
+  /** Досвід покупцеві за запит, що пройшов модерацію вперше. */
+  async rewardFirstApproval(request: RequestDocument): Promise<void> {
+    const buyerProfileId = request.buyerId.toString();
+    await this.xpService.awardXp(buyerProfileId, 10);
+    await this.achievementsService.checkAndUnlockAchievements(buyerProfileId);
   }
 
   async notifySellersAboutNewRequest(request: RequestDocument): Promise<void> {
@@ -172,7 +182,7 @@ export class RequestsService {
     const pageSize = PaginationUtil.normalizePageSize(dto.pageSize);
     const skip = PaginationUtil.getSkip(page, pageSize);
 
-    const query: FilterQuery<RequestDocument> = {
+    const query: QueryFilter<RequestDocument> = {
       buyerId: new Types.ObjectId(profileId),
     };
 
@@ -187,8 +197,8 @@ export class RequestsService {
 
     if (dto.search) {
       query.$or = [
-        { title: { $regex: dto.search, $options: 'i' } },
-        { description: { $regex: dto.search, $options: 'i' } },
+        { title: { $regex: escapeRegex(dto.search), $options: 'i' } },
+        { description: { $regex: escapeRegex(dto.search), $options: 'i' } },
       ];
     }
 
@@ -231,7 +241,7 @@ export class RequestsService {
     const pageSize = PaginationUtil.normalizePageSize(dto.pageSize);
     const skip = PaginationUtil.getSkip(page, pageSize);
 
-    const query: FilterQuery<RequestDocument> = {};
+    const query: QueryFilter<RequestDocument> = {};
 
     // Default to active requests if no status specified
     // Публічний список ніколи не показує запити на модерації та відхилені
@@ -283,7 +293,7 @@ export class RequestsService {
     }
 
     if (dto.location) {
-      query.location = { $regex: dto.location, $options: 'i' };
+      query.location = { $regex: escapeRegex(dto.location), $options: 'i' };
     }
 
     if (dto.budgetMin !== undefined) {
@@ -296,8 +306,8 @@ export class RequestsService {
 
     if (dto.search) {
       query.$or = [
-        { title: { $regex: dto.search, $options: 'i' } },
-        { description: { $regex: dto.search, $options: 'i' } },
+        { title: { $regex: escapeRegex(dto.search), $options: 'i' } },
+        { description: { $regex: escapeRegex(dto.search), $options: 'i' } },
       ];
     }
 
@@ -337,7 +347,7 @@ export class RequestsService {
 
   async findOne(id: string): Promise<PopulatedRequestDocument> {
     const request = await this.requestModel
-      .findByIdAndUpdate(id, { $inc: { views: 1 } }, { new: true })
+      .findByIdAndUpdate(id, { $inc: { views: 1 } }, { returnDocument: 'after' })
       .populate([
         {
           path: 'buyerId',
@@ -465,6 +475,8 @@ export class RequestsService {
     }
 
     // Calculate changes
+    await this.uploadService.assertKnownUrls(updateRequestDto.images, request.images || []);
+
     const changes: Array<{ field: string; oldValue: any; newValue: any }> = [];
 
     if (updateRequestDto.title !== undefined && updateRequestDto.title !== request.title) {
@@ -591,6 +603,12 @@ export class RequestsService {
 
     Object.assign(request, updateRequestDto);
 
+    if (request.budgetMax < (request.budgetMin || 0)) {
+      throw new BadRequestException(
+        this.i18n.t('common.requests.budget_min_max_error', { lang: I18nContext.current()?.lang }),
+      );
+    }
+
     // Інакше після схвалення можна було б підмінити текст і фото без перевірки
     const contentChanged = changes.some((change) => MODERATED_FIELDS.includes(change.field));
     if (contentChanged && REVIEW_AGAIN_FROM.includes(request.status)) {
@@ -692,15 +710,15 @@ export class RequestsService {
 
     // 3. Build the query for requests
     // Публічний ендпоінт: запити на модерації та відхилені не показуються
-    const query: FilterQuery<RequestDocument> = {
+    const query: QueryFilter<RequestDocument> = {
       _id: { $in: requestIds },
       status: publicRequestStatusFilter(dto.status),
     };
 
     if (dto.search) {
       query.$or = [
-        { title: { $regex: dto.search, $options: 'i' } },
-        { description: { $regex: dto.search, $options: 'i' } },
+        { title: { $regex: escapeRegex(dto.search), $options: 'i' } },
+        { description: { $regex: escapeRegex(dto.search), $options: 'i' } },
       ];
     }
 

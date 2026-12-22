@@ -11,7 +11,7 @@ server {
 
 	include %home%/%user%/conf/web/%domain%/nginx.forcessl.conf*;
 
-	client_max_body_size 25m;
+	client_max_body_size 12m;
 
 	location ~ /\.(?!well-known\/) {
 		deny all;
@@ -45,6 +45,9 @@ server {
 
 	# Бекенд (Nest) на тому ж домені: /backend/api/... -> 127.0.0.1:3101/api/...
 	location /backend/ {
+		# Загальна стеля з однієї IP: захист від заливання запитами (точні ліміти — у самому API)
+		limit_req          zone=shukayu_api burst=60 nodelay;
+		limit_req_status   429;
 		proxy_pass         http://127.0.0.1:3101/;
 		proxy_http_version 1.1;
 		proxy_set_header   Connection "";

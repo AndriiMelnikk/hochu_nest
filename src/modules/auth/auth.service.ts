@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   UnauthorizedException,
   ConflictException,
   BadRequestException,
@@ -30,10 +31,27 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MailService } from '../mail/mail.service';
 import { toOwnAccount } from '../../common/utils/account-view.util';
-import { GoogleUser } from './strategies/google.strategy';
+
+export interface GoogleUser {
+  googleId: string;
+  email: string;
+  name: string;
+  lastName?: string;
+  avatar?: string;
+}
+
+/** У базі лежить лише хеш refresh-токена: витік бази не дає готових сесій. */
+function hashRefreshToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+/** Порівнюємо з ним, коли акаунта немає, щоб час відповіді не видавав, чи існує email. */
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('timing-equalizer', 10);
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectModel(Account.name) private accountModel: Model<AccountDocument>,
     @InjectModel(Profile.name) private profileModel: Model<ProfileDocument>,
@@ -117,24 +135,12 @@ export class AuthService {
     const { email, password } = loginDto;
 
     const account = await this.accountModel.findOne({ email }).exec();
-    if (!account) {
-      throw new UnauthorizedException(
-        this.i18n.t('common.auth.invalid_credentials', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
 
-    if (!account.password) {
-      throw new UnauthorizedException(
-        this.i18n.t('common.auth.invalid_credentials', {
-          lang: I18nContext.current()?.lang,
-        }),
-      );
-    }
-
-    const isPasswordValid = await bcrypt.compare(password, account.password);
-    if (!isPasswordValid) {
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      account?.password ?? DUMMY_PASSWORD_HASH,
+    );
+    if (!account || !account.password || !isPasswordValid) {
       throw new UnauthorizedException(
         this.i18n.t('common.auth.invalid_credentials', {
           lang: I18nContext.current()?.lang,
@@ -205,8 +211,13 @@ export class AuthService {
       .exec()) as AccountDocument | null;
 
     if (account && !account.googleId) {
+      // Пошту при реєстрації паролем ніхто не підтверджував: цей пароль міг задати сторонній,
+      // щоб дочекатися входу власника через Google. Тому прив'язка скидає пароль і всі сесії;
+      // власник за потреби задасть новий через «Забули пароль».
       account.googleId = googleId;
+      account.password = undefined;
       await account.save();
+      await this.revokeSessions(account._id);
     }
 
     let isNewAccount = false;
@@ -215,7 +226,7 @@ export class AuthService {
       account = (await accountModel.create({
         email,
         googleId,
-      } as Partial<Account>)) as AccountDocument;
+      })) as AccountDocument;
     }
 
     let profile = (await profileModel
@@ -242,7 +253,7 @@ export class AuthService {
         xp: 0,
         memberSince: now,
         isVerified: false,
-      } as Partial<Profile>)) as ProfileDocument;
+      })) as ProfileDocument;
     } else if (isNewAccount || (!profile.avatar && avatar)) {
       if (avatar && !profile.avatar) {
         profile.avatar = avatar;
@@ -367,7 +378,10 @@ export class AuthService {
   }
 
   async refreshToken(refreshToken: string): Promise<TokenResponseDto> {
-    const tokenDoc = await this.refreshTokenModel.findOne({ token: refreshToken }).exec();
+    // Забираємо токен одним запитом: два паралельні оновлення не отримають дві пари
+    const tokenDoc = await this.refreshTokenModel
+      .findOneAndDelete({ token: { $in: this.storedForms(refreshToken) } })
+      .exec();
 
     if (!tokenDoc || tokenDoc.expiresAt < new Date()) {
       throw new UnauthorizedException(
@@ -386,8 +400,6 @@ export class AuthService {
         }),
       );
     }
-
-    await this.refreshTokenModel.deleteOne({ _id: tokenDoc._id }).exec();
 
     let profileId: string | undefined = (
       tokenDoc as { profileId?: Types.ObjectId | null }
@@ -450,13 +462,20 @@ export class AuthService {
   async logout(accountId: string, refreshToken?: string): Promise<LogoutResponseDto> {
     if (refreshToken) {
       await this.refreshTokenModel
-        .deleteOne({ token: refreshToken, accountId: new Types.ObjectId(accountId) })
+        .deleteOne({
+          token: { $in: this.storedForms(refreshToken) },
+          accountId: new Types.ObjectId(accountId),
+        })
         .exec();
     }
     return { success: true };
   }
 
-  async changePassword(accountId: string, changePasswordDto: ChangePasswordDto): Promise<void> {
+  async changePassword(
+    accountId: string,
+    changePasswordDto: ChangePasswordDto,
+    profileId?: string,
+  ): Promise<TokenResponseDto> {
     const { oldPassword, newPassword } = changePasswordDto;
     const account = await this.accountModel.findById(accountId).exec();
 
@@ -489,6 +508,11 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(newPassword, 10);
     account.password = hashedPassword;
     await account.save();
+
+    // Усі інші пристрої виходять; цей отримує нову пару токенів
+    await this.revokeSessions(account._id);
+    const tokens = await this.generateTokens(accountId, profileId);
+    return { access_token: tokens.accessToken, refresh_token: tokens.refreshToken };
   }
 
   async forgotPassword(forgotPasswordDto: ForgotPasswordDto): Promise<void> {
@@ -506,7 +530,12 @@ export class AuthService {
 
     await account.save();
     const lang = I18nContext.current()?.lang ?? 'uk';
-    await this.mailService.sendPasswordResetEmail(email, token, lang);
+    // Не чекаємо на пошту: інакше час відповіді видає, чи зареєстрований email
+    void this.mailService
+      .sendPasswordResetEmail(email, token, lang)
+      .catch((error: Error) =>
+        this.logger.error(`Failed to send a password reset email: ${error.message}`),
+      );
   }
 
   async resetPassword(resetPasswordDto: ResetPasswordDto): Promise<void> {
@@ -533,6 +562,17 @@ export class AuthService {
     account.resetPasswordExpires = undefined;
 
     await account.save();
+    await this.revokeSessions(account._id);
+  }
+
+  /** Завершує всі сесії акаунта: після зміни чи скидання пароля старі токени не діють. */
+  private async revokeSessions(accountId: Types.ObjectId): Promise<void> {
+    await this.refreshTokenModel.deleteMany({ accountId }).exec();
+  }
+
+  /** Хеш токена і сам токен: записи, створені до переходу на хеші, діють до свого терміну. */
+  private storedForms(refreshToken: string): string[] {
+    return [hashRefreshToken(refreshToken), refreshToken];
   }
 
   /** Запам'ятовує мову інтерфейсу: нею підуть пошта й Telegram, навіть коли дію зробив хтось інший. */
@@ -576,7 +616,7 @@ export class AuthService {
     const refreshTokenDoc = new this.refreshTokenModel({
       accountId: new Types.ObjectId(accountId),
       profileId: profileId ? new Types.ObjectId(profileId) : null,
-      token: refreshToken,
+      token: hashRefreshToken(refreshToken),
       expiresAt,
     });
     await refreshTokenDoc.save();

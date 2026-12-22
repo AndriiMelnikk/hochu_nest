@@ -35,6 +35,11 @@ export class Review {
 export const ReviewSchema = SchemaFactory.createForClass(Review);
 
 // Indexes
+// Один відгук автора на угоду; старі відгуки без пропозиції індекс не зачіпає
+ReviewSchema.index(
+  { authorAccountId: 1, proposalId: 1 },
+  { unique: true, partialFilterExpression: { proposalId: { $type: 'objectId' } } },
+);
 ReviewSchema.index({ authorAccountId: 1 });
 ReviewSchema.index({ authorProfileId: 1 });
 ReviewSchema.index({ targetProfileId: 1 });

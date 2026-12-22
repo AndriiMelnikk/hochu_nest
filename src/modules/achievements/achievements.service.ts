@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { Achievement, AchievementDocument } from '../../database/schemas/achievement.schema';
+import {
+  Achievement,
+  AchievementDocument,
+  AchievementRole,
+} from '../../database/schemas/achievement.schema';
 import {
   UserAchievement,
   UserAchievementDocument,
@@ -56,7 +60,9 @@ export class AchievementsService {
 
     const achievements = await this.achievementModel
       .find({
-        role: { $in: [(profile as { type: string }).type, 'both'] },
+        role: {
+          $in: [(profile as { type: string }).type as AchievementRole, AchievementRole.BOTH],
+        },
       })
       .lean()
       .exec();
@@ -71,8 +77,8 @@ export class AchievementsService {
 
       if (existing) continue;
 
-      if (this.checkCondition(achievement, profile as Profile & { _id: Types.ObjectId })) {
-        await this.unlockAchievement(profileId, achievement.id as string);
+      if (this.checkCondition(achievement, profile)) {
+        await this.unlockAchievement(profileId, achievement.id);
       }
     }
   }
@@ -197,7 +203,7 @@ export class AchievementsService {
     for (const achievement of achievements) {
       await this.achievementModel.findOneAndUpdate({ id: achievement.id }, achievement, {
         upsert: true,
-        new: true,
+        returnDocument: 'after',
       });
     }
   }

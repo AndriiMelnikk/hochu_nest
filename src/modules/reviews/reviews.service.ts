@@ -91,7 +91,14 @@ export class ReviewsService {
       comment: comment || null,
     });
 
-    await review.save();
+    try {
+      await review.save();
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        throw new BadRequestException('Review already exists for this proposal');
+      }
+      throw error;
+    }
 
     await this.updateProfileRating(targetProfileId);
 

@@ -165,6 +165,7 @@ describe('AdminGuard', () => {
     };
     const context = {
       switchToHttp: () => ({ getRequest: () => req }),
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       getHandler: () => Handlers.prototype[method],
       getClass: () => Handlers,
     } as unknown as ExecutionContext;

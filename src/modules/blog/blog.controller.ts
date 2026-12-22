@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { BlogService } from './blog.service';
-import { CreateBlogPostDto } from './dto/create-blog-post.dto';
+import { CreateBlogPostDto, UpdateBlogPostDto } from './dto/create-blog-post.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -57,10 +57,7 @@ export class BlogController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update blog post (admin only)' })
   @ApiResponse({ status: 200, description: 'Blog post updated' })
-  async update(
-    @Param('id', ParseObjectIdPipe) id: string,
-    @Body() updateDto: Partial<CreateBlogPostDto>,
-  ) {
+  async update(@Param('id', ParseObjectIdPipe) id: string, @Body() updateDto: UpdateBlogPostDto) {
     return this.blogService.update(id, updateDto);
   }
 

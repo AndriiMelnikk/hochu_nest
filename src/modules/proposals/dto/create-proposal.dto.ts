@@ -37,11 +37,15 @@ export class CreateProposalDto {
 
   @ApiProperty({ example: 1, description: 'Estimated time level' })
   @IsNumber()
+  @Min(0)
+  @Max(3650)
   @IsNotEmpty()
   estimatedTime: number;
 
   @ApiProperty({ example: 1, description: 'Warranty level', required: false })
   @IsNumber()
+  @Min(0)
+  @Max(1200)
   @IsOptional()
   warranty?: number;
 
