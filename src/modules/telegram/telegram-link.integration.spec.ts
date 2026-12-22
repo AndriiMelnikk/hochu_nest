@@ -5,6 +5,30 @@ import {
   TelegramLinkTokenDocument,
   TelegramLinkTokenSchema,
 } from '../../database/schemas/telegram-link-token.schema';
+import {
+  AdminUser,
+  AdminUserDocument,
+  AdminUserSchema,
+} from '../../database/schemas/admin-user.schema';
+import {
+  AdminRoleEntity,
+  AdminRoleDocument,
+  AdminRoleSchema,
+} from '../../database/schemas/admin-role.schema';
+import {
+  Profile,
+  ProfileDocument,
+  ProfileSchema,
+  ProfileType,
+} from '../../database/schemas/profile.schema';
+import { NotificationChannel } from '../../database/enums/notification-category.enum';
+import {
+  RequestSubscription,
+  RequestSubscriptionDocument,
+  RequestSubscriptionSchema,
+} from '../../database/schemas/request-subscription.schema';
+import { AdminTelegramNotifier } from './admin-telegram-notifier.service';
+import { TelegramApiError } from './telegram-bot.client';
 import { TelegramLinkService } from './telegram-link.service';
 import { TelegramUpdatesService } from './telegram-updates.service';
 
@@ -19,14 +43,20 @@ describeWithDb('Telegram linking on a real MongoDB', () => {
   let connection: Connection;
   let accounts: Model<AccountDocument>;
   let tokens: Model<TelegramLinkTokenDocument>;
+  let profiles: Model<ProfileDocument>;
+  let subscriptions: Model<RequestSubscriptionDocument>;
+  let admins: Model<AdminUserDocument>;
+  let roles: Model<AdminRoleDocument>;
+  let notifier: AdminTelegramNotifier;
   let links: TelegramLinkService;
   let updates: TelegramUpdatesService;
-  const bot = { sendMessage: jest.fn().mockResolvedValue({}) };
+  const bot = { configured: true, sendMessage: jest.fn().mockResolvedValue({}) };
   const settings: Record<string, unknown> = {
     'telegram.botToken': 'token',
     'telegram.botUsername': 'shukayu_bot',
     'telegram.mode': 'webhook',
     'telegram.linkTokenTtlMinutes': 15,
+    'app.frontendUrl': 'https://shukayu.com.ua',
   };
 
   beforeAll(async () => {
@@ -41,7 +71,36 @@ describeWithDb('Telegram linking on a real MongoDB', () => {
     await tokens.syncIndexes();
     const config = { get: (key: string) => settings[key] };
     const i18n = { t: (key: string) => key };
-    links = new TelegramLinkService(accounts, tokens, config as never, i18n as never);
+    profiles = connection.model(Profile.name, ProfileSchema) as unknown as Model<ProfileDocument>;
+    subscriptions = connection.model(
+      RequestSubscription.name,
+      RequestSubscriptionSchema,
+    ) as unknown as Model<RequestSubscriptionDocument>;
+    admins = connection.model(
+      AdminUser.name,
+      AdminUserSchema,
+    ) as unknown as Model<AdminUserDocument>;
+    roles = connection.model(
+      AdminRoleEntity.name,
+      AdminRoleSchema,
+    ) as unknown as Model<AdminRoleDocument>;
+    links = new TelegramLinkService(
+      accounts,
+      tokens,
+      config as never,
+      i18n as never,
+      profiles,
+      subscriptions,
+      admins,
+    );
+    notifier = new AdminTelegramNotifier(
+      admins,
+      roles,
+      bot as never,
+      links,
+      config as never,
+      i18n as never,
+    );
     updates = new TelegramUpdatesService(links, bot as never, i18n as never);
   });
 
@@ -54,6 +113,10 @@ describeWithDb('Telegram linking on a real MongoDB', () => {
     jest.clearAllMocks();
     await accounts.deleteMany({});
     await tokens.deleteMany({});
+    await profiles.deleteMany({});
+    await subscriptions.deleteMany({});
+    await admins.deleteMany({});
+    await roles.deleteMany({});
   });
 
   const start = (chatId: number, text: string, username = 'olena') =>
@@ -159,5 +222,110 @@ describeWithDb('Telegram linking on a real MongoDB', () => {
     await expect(links.createLinkToken(account._id.toString())).rejects.toThrow();
     expect((await links.getStatus(account._id.toString())).available).toBe(false);
     settings['telegram.mode'] = 'webhook';
+  });
+
+  it('turns the Telegram channel on for every enabled topic once the bot is linked', async () => {
+    const account = await accounts.create({ email: 'h@example.com', password: 'x' });
+    const fresh = await profiles.create({
+      accountId: account._id,
+      type: ProfileType.BUYER,
+      name: 'Олена',
+    });
+    const tuned = await profiles.create({
+      accountId: account._id,
+      type: ProfileType.SELLER,
+      name: 'Олена',
+      notificationPreferences: {
+        reviews: {
+          enabled: true,
+          channels: [NotificationChannel.IN_APP, NotificationChannel.EMAIL],
+        },
+        messages: { enabled: false, channels: [] },
+      },
+    });
+    const subscription = await subscriptions.create({ sellerProfileId: tuned._id });
+    const paused = await subscriptions.create({ sellerProfileId: tuned._id, enabled: false });
+
+    await start(21, `/start ${(await links.createLinkToken(account._id.toString())).token}`);
+
+    const buyer = (await profiles.findById(fresh._id).lean().exec())!.notificationPreferences;
+    expect(buyer.reviews.channels).toEqual(['in_app', 'telegram']);
+    expect(buyer.my_request_activity.channels).toEqual(['in_app', 'telegram']);
+
+    const seller = (await profiles.findById(tuned._id).lean().exec())!.notificationPreferences;
+    expect(seller.reviews.channels).toEqual(['in_app', 'email', 'telegram']);
+    expect(seller.new_requests.channels).toEqual(['in_app', 'telegram']);
+    // Вимкнену тему підключення бота не вмикає
+    expect(seller.messages).toMatchObject({ enabled: false, channels: [] });
+
+    expect((await subscriptions.findById(subscription._id).lean().exec())!.channels).toEqual([
+      'in_app',
+      'telegram',
+    ]);
+    expect((await subscriptions.findById(paused._id).lean().exec())!.channels).toEqual(['in_app']);
+  });
+
+  describe('staff', () => {
+    const summary = {
+      title: 'Купити <ноутбук>',
+      description: 'Для навчання',
+      category: { uk: 'Електроніка' },
+      budgetMin: 10000,
+      budgetMax: 20000,
+      location: 'Львів',
+    };
+    const staff = (login: string, role: string, extra: Record<string, unknown> = {}) =>
+      admins.create({ login, passwordHash: 'x', role, ...extra });
+
+    it('links the same chat to a staff account without touching the site account', async () => {
+      const account = await accounts.create({ email: 'i@example.com', password: 'x' });
+      const admin = await staff('boss@example.com', 'admin');
+      await start(30, `/start ${(await links.createLinkToken(account._id.toString())).token}`);
+      await start(30, `/start ${(await links.createAdminLinkToken(admin._id.toString())).token}`);
+
+      expect(bot.sendMessage).toHaveBeenLastCalledWith(30, 'common.telegram.bot.admin_linked');
+      expect((await links.getAdminStatus(admin._id.toString())).telegramChatId).toBe('30');
+      expect((await links.getStatus(account._id.toString())).telegramChatId).toBe('30');
+
+      await links.unlinkAdmin(admin._id.toString());
+      expect((await links.getAdminStatus(admin._id.toString())).linked).toBe(false);
+      expect((await links.getStatus(account._id.toString())).linked).toBe(true);
+    });
+
+    it('tells linked moderators about a request waiting for review', async () => {
+      await roles.create([
+        { key: 'moderator', name: 'Модератор', permissions: ['moderation.requests'] },
+        { key: 'editor', name: 'Редактор', permissions: ['content.blog'] },
+      ]);
+      const linked = (chatId: string) => ({ telegram: { chatId, linkedAt: new Date() } });
+      await staff('admin@example.com', 'admin', linked('41'));
+      await staff('mod@example.com', 'moderator', linked('42'));
+      await staff('editor@example.com', 'editor', linked('43'));
+      await staff('off@example.com', 'moderator', { ...linked('44'), isActive: false });
+      await staff('nobot@example.com', 'moderator');
+
+      const sent = await notifier.notifyRequestPending('r1', summary);
+
+      expect(sent).toBe(2);
+      expect(bot.sendMessage.mock.calls.map(([chatId]) => chatId).sort()).toEqual(['41', '42']);
+      const [, text, options] = bot.sendMessage.mock.calls[0];
+      expect(text).toContain('<b>common.telegram.admin.new_request</b>\nКупити &lt;ноутбук&gt;');
+      expect(text).toContain('Електроніка');
+      expect(text).toContain('Львів');
+      expect(text).toContain('Для навчання');
+      expect(options.button.url).toBe(
+        'https://shukayu.com.ua/admin/moderation/requests?request=r1',
+      );
+    });
+
+    it('a blocked bot unlinks the moderator and never breaks the request', async () => {
+      const admin = await staff('gone@example.com', 'admin', {
+        telegram: { chatId: '50', linkedAt: new Date() },
+      });
+      bot.sendMessage.mockRejectedValueOnce(new TelegramApiError(403, 'bot was blocked'));
+
+      await expect(notifier.notifyRequestPending('r2', summary, true)).resolves.toBe(0);
+      expect((await links.getAdminStatus(admin._id.toString())).linked).toBe(false);
+    });
   });
 });

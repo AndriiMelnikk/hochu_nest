@@ -98,6 +98,7 @@ export class NotificationDispatcher {
         message,
         link,
         lang,
+        details: dto.request ? this.templatesService.requestDetails(dto.request, lang) : undefined,
       });
     }
 

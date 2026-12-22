@@ -36,6 +36,8 @@ import { Report, ReportSchema } from '../../database/schemas/report.schema';
 import { Category, CategorySchema } from '../../database/schemas/category.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RequestsModule } from '../requests/requests.module';
+import { TelegramModule } from '../telegram/telegram.module';
+import { AdminTelegramController } from './admin-telegram.controller';
 
 @Module({
   imports: [
@@ -54,6 +56,7 @@ import { RequestsModule } from '../requests/requests.module';
     ]),
     NotificationsModule,
     RequestsModule,
+    TelegramModule,
   ],
   controllers: [
     AdminController,
@@ -64,6 +67,7 @@ import { RequestsModule } from '../requests/requests.module';
     AdminUsersController,
     AdminReportsController,
     AdminLogsController,
+    AdminTelegramController,
   ],
   providers: [
     AdminService,

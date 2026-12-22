@@ -1,5 +1,10 @@
 import { UnauthorizedException } from '@nestjs/common';
-import { escapeTelegramHtml, isPublicUrl } from './telegram-format';
+import {
+  escapeTelegramHtml,
+  formatNotification,
+  isPublicUrl,
+  requestDetails,
+} from './telegram-format';
 import { TelegramWebhookController } from './telegram-webhook.controller';
 
 describe('Telegram formatting', () => {
@@ -12,6 +17,46 @@ describe('Telegram formatting', () => {
     expect(isPublicUrl('http://localhost:3000/request/1')).toBe(false);
     expect(isPublicUrl('http://127.0.0.1:3000')).toBe(false);
     expect(isPublicUrl('not a url')).toBe(false);
+  });
+
+  it('describes a request: category, budget, city and a shortened description', () => {
+    const t = (key: string, args?: Record<string, string | number>) =>
+      args ? `${key}(${Object.values(args).join('-')})` : key;
+    const text = requestDetails(
+      {
+        title: 'Ноутбук',
+        description: `  Потрібен\nноутбук ${'x'.repeat(500)}`,
+        category: { uk: 'Електроніка', en: 'Electronics' },
+        budgetMin: 10000,
+        budgetMax: 25000,
+        location: 'Львів',
+        itemCondition: 'used',
+        urgency: 4,
+      },
+      'en',
+      t,
+    );
+    const [facts, description] = text.split('\n\n');
+    expect(facts.split('\n')).toEqual([
+      'category: Electronics',
+      'budget: budget_range(10 000-25 000)',
+      'location: Львів',
+      'condition: condition_used',
+      'urgency: urgency_4',
+    ]);
+    expect(description.startsWith('Потрібен ноутбук x')).toBe(true);
+    expect(description.endsWith('…')).toBe(true);
+    expect(description.length).toBe(401);
+
+    expect(requestDetails({ title: 'Без деталей', budgetMax: 500 }, 'uk', t)).toBe(
+      'budget: budget_up_to(500)',
+    );
+  });
+
+  it('escapes the details appended to a notification', () => {
+    expect(formatNotification('Новий запит', 'текст', 'Місто: <Львів>')).toBe(
+      '<b>Новий запит</b>\nтекст\n\nМісто: &lt;Львів&gt;',
+    );
   });
 });
 

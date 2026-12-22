@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { I18nContext, I18nService } from 'nestjs-i18n';
 import { NotificationType } from '../../../database/schemas/notification.schema';
 import { NotificationMetadataPayload } from '../dto/dispatch-notification.dto';
+import { requestDetails, type RequestSummary } from '../../telegram/telegram-format';
 
 export interface NotificationTemplateResult {
   title: string;
@@ -38,6 +39,13 @@ export class NotificationTemplatesService {
     const link = linkOverride ?? this.buildDefaultLink(type, metadata);
 
     return { title, message, link };
+  }
+
+  /** Категорія, бюджет, місто й опис запиту мовою одержувача. */
+  requestDetails(summary: RequestSummary, lang: string): string {
+    return requestDetails(summary, lang, (key, args) =>
+      this.i18n.t(`common.telegram.request.${key}`, { lang, args }),
+    );
   }
 
   private buildDefaultLink(type: NotificationType, metadata?: NotificationMetadataPayload): string {

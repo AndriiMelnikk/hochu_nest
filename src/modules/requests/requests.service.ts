@@ -1,6 +1,7 @@
 import { escapeRegex } from '../../common/utils/regex.util';
 import {
   Injectable,
+  Optional,
   NotFoundException,
   ForbiddenException,
   BadRequestException,
@@ -25,6 +26,8 @@ import { XpService } from '../xp/xp.service';
 import { AchievementsService } from '../achievements/achievements.service';
 import { UploadService } from '../upload/upload.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { AdminTelegramNotifier } from '../telegram/admin-telegram-notifier.service';
+import type { RequestSummary } from '../telegram/telegram-format';
 import { NotificationType } from '../../database/schemas/notification.schema';
 import {
   UNMODERATED_REQUEST_STATUSES,
@@ -89,6 +92,7 @@ export class RequestsService {
     private readonly i18n: I18nService,
     private readonly uploadService: UploadService,
     private readonly notificationsService: NotificationsService,
+    @Optional() private readonly adminNotifier?: AdminTelegramNotifier,
   ) {}
 
   async create(createRequestDto: CreateRequestDto, buyerProfileId: string) {
@@ -122,9 +126,42 @@ export class RequestsService {
     // Досвід за запит нараховується після першого схвалення модератором (rewardFirstApproval),
     // а не тут: інакше його можна накрутити, створюючи й видаляючи запити
 
-    // Продавців сповіщаємо після схвалення (AdminService.approveRequest), а не при створенні
+    // Продавців сповіщаємо після схвалення (AdminService.approveRequest), а не при створенні;
+    // модераторам пишемо одразу, щоб запит не чекав, поки хтось відкриє адмінку
+    void this.notifyModerators(request, false);
 
     return request;
+  }
+
+  /** Короткий опис запиту для повідомлень у Telegram. */
+  private async summarizeRequest(request: RequestDocument): Promise<RequestSummary> {
+    const raw = request.category as unknown as { _id?: Types.ObjectId } | Types.ObjectId | null;
+    const categoryId = raw && typeof raw === 'object' && '_id' in raw ? raw._id : raw;
+    const category = categoryId
+      ? await this.categoryModel.findById(categoryId).select('translations').lean().exec()
+      : null;
+    return {
+      title: request.title,
+      description: request.description,
+      category: category
+        ? { uk: category.translations?.uk?.title, en: category.translations?.en?.title }
+        : null,
+      budgetMin: request.budgetMin,
+      budgetMax: request.budgetMax,
+      location: request.location,
+      itemCondition: request.itemCondition,
+      urgency: request.urgency,
+    };
+  }
+
+  private async notifyModerators(request: RequestDocument, resubmitted: boolean): Promise<void> {
+    if (!this.adminNotifier) return;
+    try {
+      const summary = await this.summarizeRequest(request);
+      await this.adminNotifier.notifyRequestPending(request._id.toString(), summary, resubmitted);
+    } catch {
+      // Сповіщення модераторам не повинно впливати на збереження запиту
+    }
   }
 
   /** Досвід покупцеві за запит, що пройшов модерацію вперше. */
@@ -135,7 +172,10 @@ export class RequestsService {
   }
 
   async notifySellersAboutNewRequest(request: RequestDocument): Promise<void> {
-    const matches = await this.notificationsService.findMatchingSellerProfiles(request);
+    const [matches, summary] = await Promise.all([
+      this.notificationsService.findMatchingSellerProfiles(request),
+      this.summarizeRequest(request),
+    ]);
 
     await Promise.all(
       matches.map((match) =>
@@ -149,6 +189,7 @@ export class RequestsService {
           },
           link: `/request/${request._id.toString()}`,
           channels: match.channels,
+          request: summary,
         }),
       ),
     );
@@ -601,7 +642,13 @@ export class RequestsService {
     };
     request.edits.push(editEntry);
 
-    Object.assign(request, updateRequestDto);
+    // Часткове оновлення: поля, яких немає в запиті, не затираємо порожніми значеннями
+    Object.assign(
+      request,
+      Object.fromEntries(
+        Object.entries(updateRequestDto).filter(([, value]) => value !== undefined),
+      ),
+    );
 
     if (request.budgetMax < (request.budgetMin || 0)) {
       throw new BadRequestException(
@@ -611,12 +658,14 @@ export class RequestsService {
 
     // Інакше після схвалення можна було б підмінити текст і фото без перевірки
     const contentChanged = changes.some((change) => MODERATED_FIELDS.includes(change.field));
-    if (contentChanged && REVIEW_AGAIN_FROM.includes(request.status)) {
+    const backToReview = contentChanged && REVIEW_AGAIN_FROM.includes(request.status);
+    if (backToReview) {
       request.status = RequestStatus.PENDING;
       request.rejectionReason = undefined;
     }
 
     await request.save();
+    if (backToReview) void this.notifyModerators(request as unknown as RequestDocument, true);
 
     if (updateRequestDto.images && updateRequestDto.images.length > 0) {
       await this.uploadService.confirmUploads(updateRequestDto.images, request._id.toString());

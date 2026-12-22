@@ -10,6 +10,7 @@ import { XpModule } from '../xp/xp.module';
 import { AchievementsModule } from '../achievements/achievements.module';
 import { UploadModule } from '../upload/upload.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { TelegramModule } from '../telegram/telegram.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     AchievementsModule,
     UploadModule,
     NotificationsModule,
+    TelegramModule,
   ],
   controllers: [RequestsController],
   providers: [RequestsService],

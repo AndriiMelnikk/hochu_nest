@@ -33,12 +33,14 @@ export class TelegramUpdatesService {
     const name = command.split('@')[0].toLowerCase();
 
     if (name === '/start' && argument) {
-      const account = await this.links.linkByToken(argument, {
+      const linked = await this.links.linkByToken(argument, {
         id: message.chat.id,
         username: message.from?.username ?? message.chat.username,
       });
-      await this.reply(message.chat.id, account ? 'linked' : 'link_invalid', lang, {
-        email: account?.email ?? '',
+      const key = !linked ? 'link_invalid' : linked.kind === 'admin' ? 'admin_linked' : 'linked';
+      await this.reply(message.chat.id, key, lang, {
+        email: linked?.label ?? '',
+        login: linked?.label ?? '',
       });
       return;
     }

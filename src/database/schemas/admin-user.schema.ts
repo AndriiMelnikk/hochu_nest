@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 import type { AdminRole } from '../../modules/admin/admin-permissions';
+import { AccountTelegram, AccountTelegramSchema } from './account.schema';
 
 export type AdminUserDocument = AdminUser & Document;
 
@@ -37,6 +38,10 @@ export class AdminUser {
 
   @Prop({ type: String, default: null })
   createdBy: string | null;
+
+  /** Чат із ботом, куди співробітник отримує службові сповіщення (запити на модерацію). */
+  @Prop({ type: AccountTelegramSchema })
+  telegram?: AccountTelegram;
 
   createdAt: Date;
   updatedAt: Date;

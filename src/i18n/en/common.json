@@ -121,7 +121,28 @@
       "link_invalid": "This link is invalid or has expired. Open the notification settings on the website and press \"Connect\" again.",
       "unlinked": "Telegram notifications are turned off. You can connect again in the notification settings on the website.",
       "not_linked": "This chat is not connected to any Shukayu account.",
-      "help": "This is the Shukayu notification bot.\n\nTo get notifications, open the notification settings on the website and press \"Connect\" next to Telegram. To turn them off: /stop."
+      "help": "This is the Shukayu notification bot.\n\nTo get notifications, open the notification settings on the website and press \"Connect\" next to Telegram. To turn them off: /stop.",
+      "admin_linked": "✅ Done! This chat is connected to the admin account {login}. Requests waiting for moderation will arrive here.\n\nTo turn them off: /stop or the admin panel."
+    },
+    "request": {
+      "category": "Category",
+      "budget": "Budget",
+      "budget_range": "{min}–{max} UAH",
+      "budget_up_to": "up to {max} UAH",
+      "location": "City",
+      "condition": "Condition",
+      "condition_new": "new",
+      "condition_used": "used",
+      "urgency": "Urgency",
+      "urgency_1": "flexible",
+      "urgency_2": "within a week",
+      "urgency_3": "2–3 days",
+      "urgency_4": "urgent"
+    },
+    "admin": {
+      "new_request": "🆕 New request to moderate",
+      "edited_request": "✏️ Request edited, needs another review",
+      "review_button": "Review"
     }
   }
 }

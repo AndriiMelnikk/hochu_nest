@@ -8,8 +8,13 @@ export type TelegramLinkTokenDocument = HydratedDocument<TelegramLinkToken>;
 export class TelegramLinkToken {
   _id: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Account', required: true, index: true })
-  accountId: Types.ObjectId;
+  /** Код користувача сайту. Заповнене або це поле, або adminUserId. */
+  @Prop({ type: Types.ObjectId, ref: 'Account', index: true })
+  accountId?: Types.ObjectId;
+
+  /** Код співробітника адмінки: той самий бот, але окрема прив'язка. */
+  @Prop({ type: Types.ObjectId, ref: 'AdminUser', index: true })
+  adminUserId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true })
   tokenHash: string;
