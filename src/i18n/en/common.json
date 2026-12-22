@@ -117,14 +117,20 @@
     "not_configured": "Telegram notifications are not set up yet",
     "open_button": "Open",
     "bot": {
-      "linked": "✅ Done! Telegram is connected to {email}. Shukayu notifications will arrive here.\n\nTo turn them off: /stop or the notification settings on the website.",
-      "link_invalid": "This link is invalid or has expired. Open the notification settings on the website and press \"Connect\" again.",
-      "unlinked": "Telegram notifications are turned off. You can connect again in the notification settings on the website.",
-      "not_linked": "This chat is not connected to any Shukayu account.",
-      "help": "This is the Shukayu notification bot.\n\nTo get notifications, open the notification settings on the website and press \"Connect\" next to Telegram. To turn them off: /stop.",
-      "admin_linked": "✅ Done! This chat is connected to the admin account {login}. Requests waiting for moderation will arrive here.\n\nTo turn them off: /stop or the admin panel."
+      "linked": "✅ <b>Telegram connected</b>\n\n👤 Account: <b>{email}</b>\n🔔 Shukayu notifications will arrive here.\n\n<i>To turn them off: /stop or the notification settings on the website.</i>",
+      "admin_linked": "✅ <b>Admin notifications connected</b>\n\n🛡 Admin account: <b>{login}</b>\n🔔 Requests waiting for moderation will arrive here.\n\n<i>To turn them off: /stop or the admin panel.</i>",
+      "link_invalid": "⚠️ <b>The link did not work</b>\n\nIt is invalid or has expired. Open the notification settings on the website and press \"Connect\" again.",
+      "unlinked": "🔕 <b>Notifications are off</b>\n\nYou can connect again in the notification settings on the website.",
+      "not_linked": "ℹ️ This chat is not connected to any Shukayu account.",
+      "help": "👋 <b>This is the Shukayu notification bot</b>\n\nTo get notifications:\n1. Open the notification settings on the website.\n2. Press \"Connect\" next to Telegram.\n\n<i>To turn them off: /stop</i>"
     },
-    "request": {
+    "admin": {
+      "new_request": "🆕 New request to moderate",
+      "edited_request": "✏️ Request edited, needs another review",
+      "review_button": "Review",
+      "request_intro": "Check before publishing:"
+    },
+    "facts": {
       "category": "Category",
       "budget": "Budget",
       "budget_range": "{min}–{max} UAH",
@@ -137,12 +143,76 @@
       "urgency_1": "flexible",
       "urgency_2": "within a week",
       "urgency_3": "2–3 days",
-      "urgency_4": "urgent"
+      "urgency_4": "urgent",
+      "price": "Price",
+      "price_value": "{price} UAH",
+      "time": "Delivery",
+      "time_1": "1–2 days",
+      "time_2": "3–5 days",
+      "time_3": "a week",
+      "time_4": "2 weeks",
+      "warranty": "Warranty",
+      "warranty_1": "none",
+      "warranty_2": "1 month",
+      "warranty_3": "3 months",
+      "warranty_4": "6 months",
+      "warranty_5": "1 year",
+      "seller": "Seller",
+      "deals": "deals: {count}",
+      "author": "From",
+      "rating": "Rating",
+      "reason": "Reason"
     },
-    "admin": {
-      "new_request": "🆕 New request to moderate",
-      "edited_request": "✏️ Request edited, needs another review",
-      "review_button": "Review"
+    "cards": {
+      "new_proposal": {
+        "heading": "💬 New proposal",
+        "intro": "Someone replied to your request:",
+        "button": "View proposal"
+      },
+      "proposal_accepted": {
+        "heading": "🎉 Your proposal was accepted",
+        "intro": "The buyer chose you for the request:",
+        "button": "Open the deal"
+      },
+      "proposal_rejected": {
+        "heading": "😔 Proposal rejected",
+        "intro": "The buyer rejected your proposal for the request:",
+        "button": "Open request"
+      },
+      "proposal_cancelled": {
+        "heading": "↩️ Deal cancelled",
+        "intro": "The buyer cancelled a previously accepted proposal for the request:",
+        "button": "Open request"
+      },
+      "new_message": {
+        "heading": "✉️ New message",
+        "button": "Reply"
+      },
+      "review_received": {
+        "heading": "⭐ New review",
+        "intro": "You received a review for the request:",
+        "button": "View review"
+      },
+      "achievement_unlocked": {
+        "heading": "🏆 Achievement unlocked",
+        "intro": "You unlocked:",
+        "button": "My achievements"
+      },
+      "request_approved": {
+        "heading": "✅ Request published",
+        "intro": "A moderator approved your request, sellers can see it now:",
+        "button": "Open request"
+      },
+      "request_rejected": {
+        "heading": "⛔ Request rejected",
+        "intro": "A moderator rejected your request:",
+        "button": "Open request"
+      },
+      "new_request_in_category": {
+        "heading": "🔔 New request in your category",
+        "intro": "A buyer is looking for:",
+        "button": "View request"
+      }
     }
   }
 }

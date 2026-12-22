@@ -16,8 +16,8 @@ export interface DeliveryJob {
   message: string;
   link: string;
   lang: string;
-  /** Додатковий текст лише для Telegram (характеристики запиту). */
-  details?: string;
+  /** Оформлене повідомлення для Telegram; без нього йдуть заголовок і текст. */
+  telegram?: { html: string; button: string };
 }
 
 type ExternalChannel = NotificationChannel.EMAIL | NotificationChannel.TELEGRAM;
@@ -117,10 +117,10 @@ export class NotificationDeliveryService implements OnApplicationShutdown {
 
     const frontendUrl = this.config.get<string>('app.frontendUrl') ?? '';
     const url = `${frontendUrl}${job.link ?? ''}`;
-    let text = formatNotification(job.title, job.message, job.details);
-    const button = isPublicUrl(url)
-      ? { text: this.i18n.t('common.telegram.open_button', { lang: job.lang }), url }
-      : undefined;
+    let text = job.telegram?.html ?? formatNotification(job.title, job.message);
+    const buttonText: string =
+      job.telegram?.button ?? this.i18n.t('common.telegram.open_button', { lang: job.lang });
+    const button = isPublicUrl(url) ? { text: buttonText, url } : undefined;
     if (!button && job.link) text += `\n${url}`;
 
     await this.waitForTelegramSlot();

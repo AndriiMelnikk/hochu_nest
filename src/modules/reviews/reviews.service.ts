@@ -117,9 +117,16 @@ export class ReviewsService {
       metadata: {
         proposalId,
         requestId: request._id.toString(),
+        requestTitle: request.title,
         rating,
       },
       link: `/profiles/${targetProfileId}/reviews`,
+      details: {
+        review: {
+          authorName: [authorProfile.name, authorProfile.lastName].filter(Boolean).join(' '),
+          comment,
+        },
+      },
     });
 
     return review;

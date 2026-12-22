@@ -309,7 +309,8 @@ describeWithDb('Telegram linking on a real MongoDB', () => {
       expect(sent).toBe(2);
       expect(bot.sendMessage.mock.calls.map(([chatId]) => chatId).sort()).toEqual(['41', '42']);
       const [, text, options] = bot.sendMessage.mock.calls[0];
-      expect(text).toContain('<b>common.telegram.admin.new_request</b>\nКупити &lt;ноутбук&gt;');
+      expect(text).toContain('<b>common.telegram.admin.new_request</b>');
+      expect(text).toContain('<b>«Купити &lt;ноутбук&gt;»</b>');
       expect(text).toContain('Електроніка');
       expect(text).toContain('Львів');
       expect(text).toContain('Для навчання');

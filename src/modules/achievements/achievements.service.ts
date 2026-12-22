@@ -78,12 +78,13 @@ export class AchievementsService {
       if (existing) continue;
 
       if (this.checkCondition(achievement, profile)) {
-        await this.unlockAchievement(profileId, achievement.id);
+        await this.unlockAchievement(profileId, achievement);
       }
     }
   }
 
-  private async unlockAchievement(profileId: string, achievementId: string) {
+  private async unlockAchievement(profileId: string, achievement: Achievement) {
+    const achievementId = achievement.id;
     const userAchievement = new this.userAchievementModel({
       profileId: new Types.ObjectId(profileId),
       achievementId,
@@ -99,6 +100,13 @@ export class AchievementsService {
         profileId,
         metadata: { achievementId },
         link: '/achievements',
+        details: {
+          achievement: {
+            icon: achievement.icon,
+            name: achievement.name,
+            description: achievement.description,
+          },
+        },
       });
     }
   }

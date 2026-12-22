@@ -8,9 +8,9 @@ import { AdminUser, AdminUserDocument } from '../../database/schemas/admin-user.
 import { SYSTEM_ADMIN_ROLE, type AdminPermission } from '../admin/admin-permissions';
 import { TelegramApiError, TelegramBotClient } from './telegram-bot.client';
 import {
-  escapeTelegramHtml,
   isPublicUrl,
-  requestDetails,
+  renderTelegramCard,
+  requestFacts,
   type RequestSummary,
 } from './telegram-format';
 import { TelegramLinkService } from './telegram-link.service';
@@ -48,13 +48,16 @@ export class AdminTelegramNotifier {
 
       const t = (key: string, args?: Record<string, string | number>) =>
         this.i18n.t(`common.telegram.${key}`, { lang: STAFF_LANG, args });
-      const heading = t(resubmitted ? 'admin.edited_request' : 'admin.new_request');
-      const details = requestDetails(summary, STAFF_LANG, (key, args) => t(`request.${key}`, args));
 
       const frontendUrl = this.config.get<string>('app.frontendUrl') ?? '';
       const url = `${frontendUrl}/admin/moderation/requests?request=${requestId}`;
-      let text = `<b>${escapeTelegramHtml(heading)}</b>\n${escapeTelegramHtml(summary.title)}`;
-      if (details) text += `\n\n${escapeTelegramHtml(details)}`;
+      let text = renderTelegramCard({
+        heading: t(resubmitted ? 'admin.edited_request' : 'admin.new_request'),
+        intro: t('admin.request_intro'),
+        subject: `«${summary.title}»`,
+        facts: requestFacts(summary, STAFF_LANG, (key, args) => t(`facts.${key}`, args)),
+        quote: summary.description,
+      });
       const button = isPublicUrl(url) ? { text: t('admin.review_button'), url } : undefined;
       if (!button) text += `\n${url}`;
 

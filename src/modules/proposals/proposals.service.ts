@@ -23,6 +23,7 @@ import { NotificationType } from '../../database/schemas/notification.schema';
 import { ProposalRejectionReason } from './proposals.constants';
 import { GetProposalsByRequestDto } from './dto/get-proposals-by-request.dto';
 import { PaginationResult, PaginationUtil } from '../../common/utils/pagination.util';
+import type { ProposalSummary } from '../telegram/telegram-format';
 import {
   HIDDEN_PROPOSAL_FIELDS,
   HIDDEN_REQUEST_FIELDS,
@@ -30,6 +31,23 @@ import {
 } from '../../common/utils/public-fields';
 
 const PUBLIC_SELLER_FIELDS = 'name lastName avatar rating location memberSince completedDeals xp';
+
+/** Для Telegram: що запропоновано; `seller` — лише покупцеві, сам продавець себе знає. */
+function summarizeProposal(proposal: ProposalDocument, seller?: ProfileDocument): ProposalSummary {
+  return {
+    title: proposal.title,
+    description: seller ? proposal.description : null,
+    price: proposal.price,
+    estimatedTime: proposal.estimatedTime,
+    warranty: proposal.warranty,
+    itemCondition: proposal.itemCondition,
+    seller: seller && {
+      name: [seller.name, seller.lastName].filter(Boolean).join(' '),
+      rating: seller.rating,
+      completedDeals: seller.completedDeals,
+    },
+  };
+}
 
 @Injectable()
 export class ProposalsService {
@@ -149,6 +167,7 @@ export class ProposalsService {
           requestTitle: request.title,
         },
         link: `/request/${requestId}`,
+        details: { proposal: summarizeProposal(proposal, sellerProfile) },
       });
     }
 
@@ -545,7 +564,7 @@ export class ProposalsService {
       await this.notifySeller(
         sellerId,
         NotificationType.PROPOSAL_ACCEPTED,
-        id,
+        proposal,
         request,
         `/proposal/${id}`,
       );
@@ -582,7 +601,7 @@ export class ProposalsService {
       this.notifySeller(
         sellerId,
         NotificationType.PROPOSAL_REJECTED,
-        id,
+        proposal,
         request,
         `/request/${request._id.toString()}`,
       ),
@@ -653,7 +672,7 @@ export class ProposalsService {
       this.notifySeller(
         sellerId,
         NotificationType.PROPOSAL_CANCELLED,
-        id,
+        proposal,
         request,
         `/request/${request._id.toString()}`,
       ),
@@ -717,7 +736,7 @@ export class ProposalsService {
   private async notifySeller(
     sellerId: string,
     type: NotificationType,
-    proposalId: string,
+    proposal: ProposalDocument,
     request: RequestDocument,
     link: string,
   ) {
@@ -727,8 +746,13 @@ export class ProposalsService {
       type,
       accountId: seller.accountId.toString(),
       profileId: seller._id.toString(),
-      metadata: { requestId: request._id.toString(), proposalId, requestTitle: request.title },
+      metadata: {
+        requestId: request._id.toString(),
+        proposalId: proposal._id.toString(),
+        requestTitle: request.title,
+      },
       link,
+      details: { proposal: summarizeProposal(proposal) },
     });
   }
 

@@ -98,7 +98,9 @@ export class NotificationDispatcher {
         message,
         link,
         lang,
-        details: dto.request ? this.templatesService.requestDetails(dto.request, lang) : undefined,
+        telegram: external.includes(NotificationChannel.TELEGRAM)
+          ? this.templatesService.buildTelegram(dto.type, dto.metadata, dto.details, lang)
+          : undefined,
       });
     }
 

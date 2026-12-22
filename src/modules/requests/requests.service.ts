@@ -189,7 +189,7 @@ export class RequestsService {
           },
           link: `/request/${request._id.toString()}`,
           channels: match.channels,
-          request: summary,
+          details: { request: summary },
         }),
       ),
     );

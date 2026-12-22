@@ -50,6 +50,7 @@ describe('NotificationDispatcher', () => {
       message: 'Message',
       link: link ?? '/link',
     })),
+    buildTelegram: jest.fn(() => ({ html: '<b>Card</b>', button: 'Open' })),
   };
   const delivery = { enqueue: jest.fn() };
   const gateway = { emitToAccount: jest.fn(), isAccountOnline: jest.fn() };
@@ -122,6 +123,7 @@ describe('NotificationDispatcher', () => {
         email: 'seller@example.com',
         telegramChatId: '777',
         lang: 'uk',
+        telegram: { html: '<b>Card</b>', button: 'Open' },
       }),
     );
   });

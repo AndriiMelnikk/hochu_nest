@@ -45,6 +45,7 @@ export class MessagesService {
           proposalId: proposalId ?? undefined,
         },
         link: '/messages',
+        details: { messageText: content },
       });
     }
 

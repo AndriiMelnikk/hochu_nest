@@ -53,6 +53,17 @@ describe('NotificationDeliveryService', () => {
     );
   });
 
+  it('sends the prepared card with its own button to Telegram', async () => {
+    const { service, telegram } = setup();
+    service.enqueue(
+      job({ channels: [TELEGRAM], telegram: { html: '<b>Картка</b>', button: 'Переглянути' } }),
+    );
+    await service.whenIdle();
+    expect(telegram.sendMessage).toHaveBeenCalledWith('777', '<b>Картка</b>', {
+      button: { text: 'Переглянути', url: 'https://shukayu.com.ua/proposal/p1' },
+    });
+  });
+
   it('puts the link into the text when the site runs on localhost', async () => {
     const { service, telegram } = setup('http://localhost:3000');
     service.enqueue(job({ channels: [TELEGRAM] }));
